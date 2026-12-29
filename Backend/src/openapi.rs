@@ -18,6 +18,7 @@ use crate::models::inquiry::{ContactInquiry, Subscription};
 use crate::models::property::{ImageItem, NearbyPlace, PropertyDto};
 use crate::models::reference::{LabeledOption, ReferenceOptions};
 use crate::models::user::UserProfile;
+use crate::services::exchange_rate_service::ExchangeRatesDto;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
@@ -78,6 +79,7 @@ impl Modify for SecurityAddon {
         handlers::subscriptions::subscribe,
         handlers::reference::provinces,
         handlers::reference::options,
+        handlers::reference::exchange_rates,
     ),
     components(schemas(
         ErrorBody,
@@ -110,6 +112,7 @@ impl Modify for SecurityAddon {
         SubscribeRequest,
         LabeledOption,
         ReferenceOptions,
+        ExchangeRatesDto,
         ApiResponse<HealthResponse>,
         ApiResponse<MessageResponse>,
         ApiResponse<SystemStatusResponse>,
@@ -124,6 +127,7 @@ impl Modify for SecurityAddon {
         ApiResponse<Subscription>,
         ApiResponse<Vec<String>>,
         ApiResponse<ReferenceOptions>,
+        ApiResponse<ExchangeRatesDto>,
         PaginatedResponse<PropertyDto>,
     ))
 )]

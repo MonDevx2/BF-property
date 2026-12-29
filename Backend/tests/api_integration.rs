@@ -33,6 +33,7 @@ async fn setup_app() -> (axum::Router, sqlx::PgPool, PathBuf) {
         pool: pool.clone(),
         config,
         mailer,
+        exchange_rates: bf_property_api::services::exchange_rate_service::ExchangeRateService::new(),
     };
     (build_router(state), pool, upload_dir)
 }
@@ -97,6 +98,15 @@ async fn health_openapi_and_reference_endpoints() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(body["data"]["furniture"].as_array().unwrap().len(), 9);
     assert_eq!(body["data"]["central_services"].as_array().unwrap().len(), 5);
+
+    let (st, body) =
+        send_json(&app, Method::GET, "/api/v1/reference/exchange-rates", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(body["data"]["base"], "THB");
+    assert_eq!(body["data"]["rates"]["THB"], 1.0);
+    assert!(body["data"]["rates"]["USD"].as_f64().unwrap() > 0.0);
+    assert!(body["data"]["rates"]["CNY"].as_f64().unwrap() > 0.0);
+    assert!(body["data"]["thb_per_unit"]["USD"].as_f64().unwrap() > 0.0);
 
     let _ = tokio::fs::remove_dir_all(&upload_dir).await;
 }

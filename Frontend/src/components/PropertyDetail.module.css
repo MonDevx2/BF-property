@@ -1,10 +1,36 @@
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  padding-top: 1.25rem;
+  font-size: 0.82rem;
+  color: var(--text-subtle);
+}
+
+.breadcrumb a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  transition: color 0.14s ease;
+}
+
+.breadcrumb a:hover {
+  color: var(--primary);
+}
+
+.breadcrumbCurrent {
+  color: var(--text);
+  font-weight: 500;
+}
+
 .topBar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.75rem;
-  padding: 1.5rem 0 1rem;
+  padding: 0.85rem 0 1rem;
 }
 
 .badges,
@@ -47,8 +73,9 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  border: none;
-  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(6px);
   color: #fff;
   display: inline-flex;
   align-items: center;
@@ -67,16 +94,32 @@
 }
 
 .tabBtn {
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: var(--radius-pill);
-  padding: 0.42rem 0.9rem;
+  padding: 0.42rem 0.92rem;
   font-size: 0.84rem;
-  background: rgba(15, 23, 42, 0.65);
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(6px);
   color: #fff;
   cursor: pointer;
 }
 .tabActive {
   background: var(--primary);
+  border-color: var(--primary);
+}
+
+.photoCounter {
+  position: absolute;
+  bottom: 1rem;
+  right: 1rem;
+  padding: 0.34rem 0.72rem;
+  border-radius: var(--radius-pill);
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .thumbs {
@@ -156,16 +199,53 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  gap: 0.12rem;
 }
 
 .priceBox strong {
-  font-size: 1.6rem;
+  font-size: 1.7rem;
   color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
 }
 
 .priceBox span {
   font-size: 0.84rem;
   color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.fxRef {
+  margin-top: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fxInlineBtn {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+@keyframes detailSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.spin {
+  animation: detailSpin 0.9s linear infinite;
 }
 
 .specGrid {

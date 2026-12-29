@@ -32,6 +32,7 @@ pub struct AppState {
     pub pool: PgPool,
     pub config: Config,
     pub mailer: Mailer,
+    pub exchange_rates: services::exchange_rate_service::ExchangeRateService,
 }
 
 pub fn build_router(state: AppState) -> Router {
@@ -109,7 +110,11 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/subscriptions", post(handlers::subscriptions::subscribe))
         .route("/reference/provinces", get(handlers::reference::provinces))
-        .route("/reference/options", get(handlers::reference::options));
+        .route("/reference/options", get(handlers::reference::options))
+        .route(
+            "/reference/exchange-rates",
+            get(handlers::reference::exchange_rates),
+        );
 
     let upload_service = ServeDir::new(&state.config.upload_dir);
 

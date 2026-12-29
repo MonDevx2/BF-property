@@ -22,7 +22,7 @@ interface PropertyCardProps {
 }
 
 export function PropertyCard({ property, onFavoriteChanged, footerActions }: PropertyCardProps) {
-  const { user, locale, currency, dict, toast } = useApp();
+  const { user, locale, currency, exchangeRates, dict, toast } = useApp();
   const [favorite, setFavorite] = useState(property.is_favorite);
   const [busy, setBusy] = useState(false);
 
@@ -90,9 +90,9 @@ export function PropertyCard({ property, onFavoriteChanged, footerActions }: Pro
         </div>
 
         <div className={styles.priceRow}>
-          <span className={styles.price}>{formatPrice(property.price, currency, locale)}</span>
+          <span className={styles.price}>{formatPrice(property.price, currency, locale, exchangeRates.rates)}</span>
           <span className={styles.unitPrice}>
-            {formatPrice(property.price_per_unit, currency, locale)}/{unit}
+            {formatPrice(property.price_per_unit, currency, locale, exchangeRates.rates)}/{unit}
           </span>
         </div>
 

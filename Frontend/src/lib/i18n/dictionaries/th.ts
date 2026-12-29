@@ -191,6 +191,19 @@ export const th = {
   createListingTitle: 'ลงประกาศขายอสังหาริมทรัพย์',
   editListingTitle: 'แก้ไขข้อมูลประกาศ',
   uploadImagesHint: 'รองรับ JPEG, PNG, WebP สูงสุด 5 รูป (ไม่เกิน 5 MB/รูป)',
+  fxLive: 'เรตสด',
+  fxFallback: 'เรตอ้างอิง',
+  fxRefresh: 'อัปเดตอัตราแลกเปลี่ยน',
+  fxUpdated: 'อัปเดตล่าสุด',
+  moreFilters: 'ตัวกรองเพิ่มเติม',
+  lessFilters: 'ซ่อนตัวกรอง',
+  activeFilters: 'ตัวกรองที่เลือก',
+  exploreListings: 'ดูประกาศ',
+  quickLocations: 'ทำเลยอดนิยม',
+  principalShare: 'เงินต้น',
+  interestShare: 'ดอกเบี้ยรวม',
+  loanPresets: 'ระยะเวลาแนะนำ',
+  breadcrumbHome: 'หน้าแรก',
 };
 
 export type Dictionary = Record<keyof typeof th, string>;

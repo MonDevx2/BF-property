@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Prompt } from 'next/font/google';
 import './globals.css';
-import { fetchCurrentUser, fetchSystemStatus, getPreferences } from '@/lib/api-server';
+import { fetchCurrentUser, fetchExchangeRates, fetchSystemStatus, getPreferences } from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
 import { AppShell } from '@/components/AppShell';
 
@@ -18,10 +18,11 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [{ locale, currency, theme }, user, status] = await Promise.all([
+  const [{ locale, currency, theme }, user, status, exchangeRates] = await Promise.all([
     getPreferences(),
     fetchCurrentUser(),
     fetchSystemStatus(),
+    fetchExchangeRates(),
   ]);
   const dict = getDictionary(locale);
 
@@ -41,6 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             initialLocale={locale}
             initialCurrency={currency}
             initialTheme={theme}
+            initialExchangeRates={exchangeRates}
             announcement={status.announcement}
           >
             {children}

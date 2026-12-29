@@ -35,10 +35,12 @@ async fn main() {
     }
 
     let mailer = Mailer::from_config(&config);
+    let exchange_rates = bf_property_api::services::exchange_rate_service::ExchangeRateService::new();
     let state = AppState {
         pool,
         config: config.clone(),
         mailer,
+        exchange_rates,
     };
 
     let app = build_router(state);

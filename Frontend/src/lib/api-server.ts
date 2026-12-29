@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import type {
   ApiResponse,
   CurrencyCode,
+  ExchangeRates,
   Locale,
   PaginatedResponse,
   Property,
@@ -10,6 +11,7 @@ import type {
   ThemeMode,
   UserProfile,
 } from './types';
+import { DEFAULT_EXCHANGE_RATES } from './currency';
 import { buildSearchQuery } from './property-helpers';
 import { normalizeLocale } from './i18n';
 
@@ -137,4 +139,9 @@ export async function fetchFavorites(
       meta: { page: 1, limit: 12, total: 0, total_pages: 0 },
     }
   );
+}
+
+export async function fetchExchangeRates(): Promise<ExchangeRates> {
+  const res = await serverFetch<ApiResponse<ExchangeRates>>('/reference/exchange-rates');
+  return res?.data ?? DEFAULT_EXCHANGE_RATES;
 }

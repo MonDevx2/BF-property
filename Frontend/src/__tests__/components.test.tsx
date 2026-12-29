@@ -14,6 +14,7 @@ vi.mock('next/navigation', () => ({
     push: vi.fn(),
     refresh: vi.fn(),
   }),
+  usePathname: () => '/',
 }));
 
 const sampleProperty: Property = {
@@ -79,6 +80,32 @@ describe('Next.js components', () => {
     expect(card.getByText('฿4,500,000')).toBeInTheDocument();
     expect(card.getByText('Ready for Sale')).toBeInTheDocument();
     expect(card.getByText('Single House')).toBeInTheDocument();
+  });
+
+  it('renders PropertyCard price using supplied live USD exchange rates', () => {
+    render(
+      <AppShell
+        initialUser={null}
+        initialLocale="en"
+        initialCurrency="USD"
+        initialTheme="light"
+        initialExchangeRates={{
+          base: 'THB',
+          rates: { THB: 1, USD: 0.03, CNY: 0.2 },
+          thb_per_unit: { THB: 1, USD: 33.3333, CNY: 5 },
+          source: 'open.er-api.com',
+          is_live: true,
+          updated_at: '2026-12-29T00:00:00Z',
+          ttl_seconds: 600,
+        }}
+        announcement={{ active: false, text: null }}
+      >
+        <PropertyCard property={sampleProperty} />
+      </AppShell>
+    );
+    const card = within(screen.getByRole('article'));
+    expect(card.getByText('$135,000')).toBeInTheDocument();
+    expect(screen.getByTestId('header-fx-pill')).toHaveTextContent('1 USD = ฿33.33');
   });
 
   it('updates LoanCalculator monthly payment when price changes', () => {

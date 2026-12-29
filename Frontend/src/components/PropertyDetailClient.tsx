@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
   Bath,
@@ -13,15 +14,17 @@ import {
   ExternalLink,
   Eye,
   Heart,
+  Home,
   Layers,
   MapPin,
   Maximize2,
+  RefreshCw,
   Share2,
   Users,
 } from 'lucide-react';
 import type { Property } from '@/lib/types';
 import { useApp } from './AppShell';
-import { formatPrice } from '@/lib/currency';
+import { formatPrice, formatRatePill } from '@/lib/currency';
 import {
   getFamilySizeLabel,
   getPropertyTypeLabel,
@@ -37,7 +40,7 @@ import styles from './PropertyDetail.module.css';
 const LeafletMap = dynamic(() => import('./LeafletMap'), { ssr: false });
 
 export function PropertyDetailClient({ property }: { property: Property }) {
-  const { user, locale, currency, dict, toast } = useApp();
+  const { user, locale, currency, exchangeRates, ratesLoading, refreshExchangeRates, dict, toast } = useApp();
   const [favorite, setFavorite] = useState(property.is_favorite);
   const [tab, setTab] = useState<'outside' | 'inside'>('outside');
   const [index, setIndex] = useState(0);
@@ -49,7 +52,8 @@ export function PropertyDetailClient({ property }: { property: Property }) {
     ? property.inside_images.map((i) => resolveImageUrl(i.original))
     : outside;
   const activeImages = tab === 'outside' ? outside : inside;
-  const currentImg = activeImages[index % activeImages.length];
+  const activeIdx = index % activeImages.length;
+  const currentImg = activeImages[activeIdx];
 
   const statusMeta = getStatusMeta(property.status, locale);
   const typeLabel = getPropertyTypeLabel(property.property_type, locale);
@@ -84,6 +88,14 @@ export function PropertyDetailClient({ property }: { property: Property }) {
 
   return (
     <div className="container">
+      <nav className={styles.breadcrumb} aria-label="Breadcrumb">
+        <Link href="/"><Home size={13} /> {dict.breadcrumbHome}</Link>
+        <span>/</span>
+        <Link href="/properties">{dict.navProperties}</Link>
+        <span>/</span>
+        <span className={styles.breadcrumbCurrent}>{property.name}</span>
+      </nav>
+
       <div className={styles.topBar}>
         <div className={styles.badges}>
           <span className={`badge badge-${statusMeta.variant}`}>{statusMeta.label}</span>
@@ -153,13 +165,16 @@ export function PropertyDetailClient({ property }: { property: Property }) {
               {dict.insidePhotos} ({inside.length})
             </button>
           </div>
+          <span className={styles.photoCounter}>
+            {activeIdx + 1} / {activeImages.length}
+          </span>
         </div>
         <div className={styles.thumbs}>
           {activeImages.map((src, i) => (
             <button
               key={`${src}-${i}`}
               type="button"
-              className={`${styles.thumb} ${i === index % activeImages.length ? styles.thumbActive : ''}`}
+              className={`${styles.thumb} ${i === activeIdx ? styles.thumbActive : ''}`}
               onClick={() => setIndex(i)}
             >
               <img src={src} alt={`${property.name} ${i + 1}`} />
@@ -190,10 +205,26 @@ export function PropertyDetailClient({ property }: { property: Property }) {
                 </p>
               </div>
               <div className={styles.priceBox}>
-                <strong>{formatPrice(property.price, currency, locale)}</strong>
+                <strong>{formatPrice(property.price, currency, locale, exchangeRates.rates)}</strong>
                 <span>
-                  {formatPrice(property.price_per_unit, currency, locale)} / {unit}
+                  {formatPrice(property.price_per_unit, currency, locale, exchangeRates.rates)} / {unit}
                 </span>
+                {currency !== 'THB' ? (
+                  <div className={styles.fxRef}>
+                    <span>
+                      ≈ {formatPrice(property.price, 'THB', locale, exchangeRates.rates)} · {formatRatePill(currency, exchangeRates)}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.fxInlineBtn}
+                      aria-label={dict.fxRefresh}
+                      disabled={ratesLoading}
+                      onClick={() => void refreshExchangeRates(true)}
+                    >
+                      <RefreshCw size={12} className={ratesLoading ? styles.spin : ''} />
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
 

@@ -2,6 +2,16 @@ export type Locale = 'th' | 'en' | 'zh';
 export type CurrencyCode = 'THB' | 'USD' | 'CNY';
 export type ThemeMode = 'light' | 'dark';
 
+export interface ExchangeRates {
+  base: string;
+  rates: Record<CurrencyCode, number>;
+  thb_per_unit: Record<CurrencyCode, number>;
+  source: string;
+  is_live: boolean;
+  updated_at: string;
+  ttl_seconds: number;
+}
+
 export interface PaginationMeta {
   page: number;
   limit: number;

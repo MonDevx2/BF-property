@@ -81,7 +81,12 @@ export default async function HomePage() {
                 className={styles.imageCard}
               >
                 <img src={t.img} alt={t.title} />
-                <div className={styles.imageOverlay}>{t.title}</div>
+                <div className={styles.imageOverlay}>
+                  <span>{t.title}</span>
+                  <span className={styles.imageCta}>
+                    {dict.exploreListings} <ArrowRight size={14} />
+                  </span>
+                </div>
               </Link>
             ))}
           </div>
@@ -104,7 +109,12 @@ export default async function HomePage() {
                 className={styles.imageCard}
               >
                 <img src={prov.img} alt={prov.label} />
-                <div className={styles.imageOverlay}>{prov.label}</div>
+                <div className={styles.imageOverlay}>
+                  <span>{prov.label}</span>
+                  <span className={styles.imageCta}>
+                    {dict.exploreListings} <ArrowRight size={14} />
+                  </span>
+                </div>
               </Link>
             ))}
           </div>

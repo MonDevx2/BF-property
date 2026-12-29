@@ -19,7 +19,7 @@ const LeafletMap = dynamic(() => import('./LeafletMap'), { ssr: false });
 
 export function ListingWizard({ initialProperty }: { initialProperty?: Property }) {
   const router = useRouter();
-  const { user, locale, currency, dict, toast } = useApp();
+  const { user, locale, currency, exchangeRates, dict, toast } = useApp();
   const isEdit = Boolean(initialProperty);
 
   const [step, setStep] = useState(isEdit ? 1 : 0);
@@ -458,7 +458,7 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
             <div><strong>{name || '-'}</strong></div>
             <div>{getPropertyTypeLabel(propertyType, locale)}</div>
-            <div>{formatPrice(Number(price) || 0, currency, locale)}</div>
+            <div>{formatPrice(Number(price) || 0, currency, locale, exchangeRates.rates)}</div>
             <div>{propertySize} {unit}</div>
             <div>{[district, province].filter(Boolean).join(', ')}</div>
             <div>{bedrooms} bed · {bathrooms} bath · {parkingSpaces} car</div>

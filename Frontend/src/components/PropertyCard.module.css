@@ -2,11 +2,12 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .card:hover {
-  transform: translateY(-3px);
+  transform: translateY(-4px);
   box-shadow: var(--shadow-md);
   border-color: var(--border-strong);
 }
@@ -19,24 +20,33 @@
   overflow: hidden;
 }
 
+.mediaWrap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(15, 23, 42, 0.34) 0%, transparent 45%);
+  pointer-events: none;
+}
+
 .media {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.35s ease;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .card:hover .media {
-  transform: scale(1.04);
+  transform: scale(1.045);
 }
 
 .topBadges {
   position: absolute;
-  top: 0.7rem;
-  left: 0.7rem;
+  top: 0.72rem;
+  left: 0.72rem;
   display: flex;
   gap: 0.38rem;
   flex-wrap: wrap;
+  z-index: 2;
 }
 
 .favBtn {
@@ -46,13 +56,15 @@
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(6px);
   color: #fff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  z-index: 2;
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
@@ -63,20 +75,21 @@
 
 .favActive {
   color: #f43f5e;
-  background: rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.96);
 }
 
 .body {
-  padding: 1rem 1.1rem 1.1rem;
+  padding: 1.05rem 1.15rem 1.1rem;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.48rem;
   flex: 1;
 }
 
 .title {
   font-size: 1.02rem;
   font-weight: 600;
+  line-height: 1.35;
   color: var(--text);
   display: -webkit-box;
   -webkit-line-clamp: 1;
@@ -91,8 +104,8 @@
 .location {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  font-size: 0.84rem;
+  gap: 0.32rem;
+  font-size: 0.83rem;
   color: var(--text-subtle);
 }
 
@@ -101,18 +114,21 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 0.5rem;
-  margin-top: 0.15rem;
+  margin-top: 0.22rem;
 }
 
 .price {
-  font-size: 1.18rem;
+  font-size: 1.2rem;
   font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .unitPrice {
-  font-size: 0.78rem;
+  font-size: 0.77rem;
   color: var(--text-subtle);
+  font-variant-numeric: tabular-nums;
 }
 
 .specs {
