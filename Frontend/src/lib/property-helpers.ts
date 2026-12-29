@@ -12,7 +12,7 @@ export function resolveImageUrl(path: string | null | undefined): string {
     return path;
   }
   if (path.startsWith('/uploads/')) {
-    return `${getPublicApiBase()}${path}`;
+    return path;
   }
   return path;
 }

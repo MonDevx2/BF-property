@@ -2,6 +2,10 @@
 
 Modernized full-stack real estate platform running **100% locally** without Firebase or Facebook Login.
 
+- **คู่มือการใช้งานฉบับภาษาไทย (พร้อมภาพหน้าจอ)**: [docs/USER_MANUAL.md](docs/USER_MANUAL.md)
+
+![BF-property Web Preview](docs/screenshots/web_home.png)
+
 ## Architecture
 
 - **Backend API (`Backend/`)**: Rust (`axum 0.8`, `sqlx 0.8`, `tokio`, `utoipa` OpenAPI 3.1 / Swagger UI)
