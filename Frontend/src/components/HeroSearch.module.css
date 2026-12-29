@@ -1,0 +1,43 @@
+.box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1rem;
+  box-shadow: var(--shadow-lg);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-subtle);
+}
+
+.submitBtn {
+  height: 44px;
+  padding: 0 1.45rem;
+}
+
+@media (max-width: 960px) {
+  .box {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .submitBtn {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 520px) {
+  .box {
+    grid-template-columns: 1fr;
+  }
+}

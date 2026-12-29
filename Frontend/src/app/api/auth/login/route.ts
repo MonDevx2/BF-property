@@ -1,0 +1,19 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { API_INTERNAL_BASE, setAuthCookies } from '@/lib/bff-helpers';
+
+export async function POST(req: NextRequest) {
+  const body = await req.json().catch(() => null);
+  const r = await fetch(`${API_INTERNAL_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  });
+  const data = await r.json().catch(() => ({ error: { code: 'BAD_RESPONSE', message: 'Invalid server response' } }));
+  if (!r.ok) {
+    return NextResponse.json(data, { status: r.status });
+  }
+  const res = NextResponse.json({ data: { user: data.data.user } }, { status: 200 });
+  setAuthCookies(res, data.data.access_token, data.data.refresh_token, data.data.expires_in);
+  return res;
+}

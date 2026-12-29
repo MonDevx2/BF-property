@@ -1,0 +1,262 @@
+.topBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 1.5rem 0 1rem;
+}
+
+.badges,
+.topActions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.views {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.84rem;
+  color: var(--text-subtle);
+}
+
+.galleryCard {
+  overflow: hidden;
+  margin-bottom: 1.5rem;
+}
+
+.galleryStage {
+  position: relative;
+  height: clamp(280px, 46vw, 480px);
+  background: #0f172a;
+}
+
+.stageImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.navArrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(15, 23, 42, 0.65);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.prev { left: 1rem; }
+.next { right: 1rem; }
+
+.tabs {
+  position: absolute;
+  bottom: 1rem;
+  left: 1rem;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.tabBtn {
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 0.42rem 0.9rem;
+  font-size: 0.84rem;
+  background: rgba(15, 23, 42, 0.65);
+  color: #fff;
+  cursor: pointer;
+}
+.tabActive {
+  background: var(--primary);
+}
+
+.thumbs {
+  display: flex;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  overflow-x: auto;
+  background: var(--surface);
+}
+
+.thumb {
+  border: 2px solid transparent;
+  padding: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  width: 96px;
+  height: 64px;
+  flex-shrink: 0;
+  cursor: pointer;
+  background: transparent;
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thumbActive {
+  border-color: var(--primary);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.mainCol {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.block {
+  padding: 1.4rem;
+}
+
+.block h2 {
+  margin: 0 0 0.85rem;
+  font-size: 1.18rem;
+}
+
+.titleBlock {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+  font-weight: 700;
+}
+
+.address {
+  margin: 0.4rem 0 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+
+.priceBox {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.priceBox strong {
+  font-size: 1.6rem;
+  color: var(--primary);
+}
+
+.priceBox span {
+  font-size: 0.84rem;
+  color: var(--text-subtle);
+}
+
+.specGrid {
+  margin-top: 1.25rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 0.7rem;
+}
+
+.specTile {
+  padding: 0.8rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--primary);
+}
+.specTile span {
+  font-size: 0.78rem;
+  color: var(--text-subtle);
+}
+.specTile strong {
+  color: var(--text);
+  font-size: 0.96rem;
+}
+
+.description {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--text-muted);
+}
+
+.amenityGroup {
+  margin-bottom: 1rem;
+}
+.amenityGroup:last-child {
+  margin-bottom: 0;
+}
+.amenityGroup h4 {
+  margin: 0 0 0.5rem;
+  font-size: 0.92rem;
+  color: var(--text-subtle);
+}
+
+.chipWrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.mapHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+.mapHeader h2 {
+  margin: 0;
+}
+
+.muted {
+  color: var(--text-subtle);
+  font-size: 0.88rem;
+}
+
+.sideCol {
+  min-width: 0;
+}
+
+.sticky {
+  position: sticky;
+  top: 86px;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.ownerCard {
+  padding: 1rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+@media (max-width: 960px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .priceBox {
+    align-items: flex-start;
+  }
+}

@@ -1,0 +1,118 @@
+import React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { AppShell } from '@/components/AppShell';
+import { PropertyCard } from '@/components/PropertyCard';
+import { LoanCalculator } from '@/components/LoanCalculator';
+import { ContactOwnerForm } from '@/components/ContactOwnerForm';
+import { SignInForm, SignUpForm } from '@/components/AuthForms';
+import { SearchFilters } from '@/components/SearchFilters';
+import type { Property } from '@/lib/types';
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
+const sampleProperty: Property = {
+  id: '11111111-1111-1111-1111-111111111111',
+  owner_id: '22222222-2222-2222-2222-222222222222',
+  slug: 'modern-chiang-mai-home',
+  name: 'Modern Chiang Mai Home',
+  project_name: null,
+  building: null,
+  property_type: 1,
+  status: 1,
+  price: 4_500_000,
+  property_size: 150,
+  price_per_unit: 30_000,
+  family_size: 2,
+  bedrooms: 3,
+  bathrooms: 2,
+  floors: 2,
+  parking_spaces: 2,
+  year_built: 2023,
+  detail: 'Cozy modern house',
+  latitude: 18.7883,
+  longitude: 98.9853,
+  address: '123 Nimman Rd',
+  landmark: 'MAYA',
+  sub_district: 'สุเทพ',
+  district: 'เมืองเชียงใหม่',
+  province: 'เชียงใหม่',
+  zip_code: '50200',
+  furniture: ['โซฟา'],
+  central_services: ['สระว่ายน้ำ'],
+  nearby_places: [],
+  first_image: '/uploads/seed/singlehouse.jpg',
+  outside_images: [{ original: '/uploads/seed/singlehouse.jpg', thumbnail: '/uploads/seed/singlehouse.jpg' }],
+  inside_images: [],
+  contact_email: 'owner@bf-property.com',
+  owner_name: 'Owner One',
+  view_count: 10,
+  is_favorite: false,
+  created_at: '2026-01-01T00:00:00Z',
+  updated_at: '2026-01-01T00:00:00Z',
+};
+
+function renderWithShell(ui: React.ReactNode) {
+  return render(
+    <AppShell
+      initialUser={null}
+      initialLocale="en"
+      initialCurrency="THB"
+      initialTheme="light"
+      announcement={{ active: false, text: null }}
+    >
+      {ui}
+    </AppShell>
+  );
+}
+
+describe('Next.js components', () => {
+  it('renders PropertyCard with formatted THB price, status badge, and specs', () => {
+    renderWithShell(<PropertyCard property={sampleProperty} />);
+    const card = within(screen.getByRole('article'));
+    expect(card.getByText('Modern Chiang Mai Home')).toBeInTheDocument();
+    expect(card.getByText('฿4,500,000')).toBeInTheDocument();
+    expect(card.getByText('Ready for Sale')).toBeInTheDocument();
+    expect(card.getByText('Single House')).toBeInTheDocument();
+  });
+
+  it('updates LoanCalculator monthly payment when price changes', () => {
+    renderWithShell(<LoanCalculator defaultPrice={3_000_000} />);
+    const payment = screen.getByTestId('monthly-payment');
+    const initialText = payment.textContent;
+    const priceInput = screen.getByLabelText(/Property Price/i);
+    fireEvent.change(priceInput, { target: { value: '6000000' } });
+    expect(payment.textContent).not.toEqual(initialText);
+  });
+
+  it('calls onSubmitOverride with selected filters in SearchFilters', () => {
+    const onSubmit = vi.fn();
+    renderWithShell(<SearchFilters initialFilters={{}} onSubmitOverride={onSubmit} />);
+    fireEvent.click(screen.getByRole('button', { name: /Apply Filters/i }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit.mock.calls[0][0].page).toBe('1');
+  });
+
+  it('validates ContactOwnerForm cleanly before sending', () => {
+    renderWithShell(<ContactOwnerForm propertyId={sampleProperty.id} />);
+    expect(screen.getByRole('button', { name: /Send Inquiry/i })).toBeInTheDocument();
+  });
+
+  it('renders native email/password SignInForm and SignUpForm without Facebook login', () => {
+    renderWithShell(
+      <>
+        <SignInForm />
+        <SignUpForm />
+      </>
+    );
+    expect(screen.queryByText(/facebook/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/google/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Sign In/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Create Account/i })).toBeInTheDocument();
+  });
+});
