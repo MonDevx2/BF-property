@@ -1,0 +1,128 @@
+use std::env;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub app_env: String,
+    pub database_url: String,
+    pub api_host: String,
+    pub api_port: u16,
+    pub jwt_secret: String,
+    pub jwt_access_expires_secs: i64,
+    pub jwt_refresh_expires_days: i64,
+    pub cors_origins: Vec<String>,
+    pub upload_dir: PathBuf,
+    pub seed_assets_dir: PathBuf,
+    pub public_base_url: String,
+    pub seed_demo_data: bool,
+    pub rate_limit_per_minute: u64,
+    pub smtp_host: Option<String>,
+    pub smtp_port: u16,
+    pub smtp_user: Option<String>,
+    pub smtp_pass: Option<String>,
+    pub smtp_from: String,
+}
+
+impl Config {
+    pub fn from_env() -> Self {
+        let app_env = env::var("APP_ENV").unwrap_or_else(|_| "development".to_string());
+        let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| {
+            "postgres://bfproperty:bfproperty@localhost:5432/bfproperty".to_string()
+        });
+        let api_host = env::var("API_HOST").unwrap_or_else(|_| "0.0.0.0".to_string());
+        let api_port = env::var("API_PORT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(8080);
+        let jwt_secret = env::var("JWT_SECRET").unwrap_or_else(|_| {
+            "dev-only-insecure-secret-change-before-production-32chars".to_string()
+        });
+        let jwt_access_expires_secs = env::var("JWT_ACCESS_EXPIRES_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(3600);
+        let jwt_refresh_expires_days = env::var("JWT_REFRESH_EXPIRES_DAYS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(30);
+        let cors_origins = env::var("CORS_ORIGINS")
+            .unwrap_or_else(|_| "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080".to_string())
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let upload_dir = PathBuf::from(env::var("UPLOAD_DIR").unwrap_or_else(|_| "./uploads".to_string()));
+        let seed_assets_dir =
+            PathBuf::from(env::var("SEED_ASSETS_DIR").unwrap_or_else(|_| "./seed_assets".to_string()));
+        let public_base_url = env::var("PUBLIC_BASE_URL")
+            .unwrap_or_else(|_| format!("http://localhost:{api_port}"));
+        let seed_demo_data = env::var("SEED_DEMO_DATA")
+            .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(app_env == "development");
+        let rate_limit_per_minute = env::var("RATE_LIMIT_PER_MINUTE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(120);
+        let smtp_host = env::var("SMTP_HOST")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let smtp_port = env::var("SMTP_PORT")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1025);
+        let smtp_user = env::var("SMTP_USER")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let smtp_pass = env::var("SMTP_PASS")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let smtp_from = env::var("SMTP_FROM").unwrap_or_else(|_| "noreply@bf-property.local".to_string());
+
+        Self {
+            app_env,
+            database_url,
+            api_host,
+            api_port,
+            jwt_secret,
+            jwt_access_expires_secs,
+            jwt_refresh_expires_days,
+            cors_origins,
+            upload_dir,
+            seed_assets_dir,
+            public_base_url,
+            seed_demo_data,
+            rate_limit_per_minute,
+            smtp_host,
+            smtp_port,
+            smtp_user,
+            smtp_pass,
+            smtp_from,
+        }
+    }
+
+    pub fn for_test(database_url: String, upload_dir: PathBuf) -> Self {
+        Self {
+            app_env: "test".to_string(),
+            database_url,
+            api_host: "127.0.0.1".to_string(),
+            api_port: 0,
+            jwt_secret: "test-jwt-secret-key-must-be-at-least-32-bytes-long!".to_string(),
+            jwt_access_expires_secs: 3600,
+            jwt_refresh_expires_days: 7,
+            cors_origins: vec!["http://localhost:3000".to_string()],
+            upload_dir,
+            seed_assets_dir: PathBuf::from("./seed_assets"),
+            public_base_url: "http://localhost:8080".to_string(),
+            seed_demo_data: false,
+            rate_limit_per_minute: 1000,
+            smtp_host: None,
+            smtp_port: 1025,
+            smtp_user: None,
+            smtp_pass: None,
+            smtp_from: "noreply@bf-property.local".to_string(),
+        }
+    }
+}

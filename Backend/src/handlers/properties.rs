@@ -1,0 +1,176 @@
+use crate::dto::common::{ApiResponse, PaginatedResponse};
+use crate::dto::property::{
+    CreatePropertyRequest, MyPropertiesQuery, PropertyListQuery, RecommendedQuery,
+    UpdatePropertyStatusRequest,
+};
+use crate::error::{AppError, AppResult};
+use crate::middleware::auth::{AuthUser, OptionalAuthUser};
+use crate::models::property::PropertyDto;
+use crate::services::property_service;
+use crate::AppState;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::Json;
+use uuid::Uuid;
+use validator::Validate;
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/properties",
+    tag = "Properties",
+    params(PropertyListQuery),
+    responses((status = 200, description = "Paginated property list", body = PaginatedResponse<PropertyDto>))
+)]
+pub async fn list_properties(
+    State(state): State<AppState>,
+    OptionalAuthUser(viewer): OptionalAuthUser,
+    Query(query): Query<PropertyListQuery>,
+) -> AppResult<Json<PaginatedResponse<PropertyDto>>> {
+    let viewer_id = viewer.map(|u| u.id);
+    let res = property_service::list_public(&state.pool, query, viewer_id).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/properties/recommended",
+    tag = "Properties",
+    params(RecommendedQuery),
+    responses((status = 200, description = "Recommended properties", body = ApiResponse<Vec<PropertyDto>>))
+)]
+pub async fn recommended_properties(
+    State(state): State<AppState>,
+    OptionalAuthUser(viewer): OptionalAuthUser,
+    Query(query): Query<RecommendedQuery>,
+) -> AppResult<Json<ApiResponse<Vec<PropertyDto>>>> {
+    let viewer_id = viewer.map(|u| u.id);
+    let items =
+        property_service::list_recommended(&state.pool, query.limit.unwrap_or(8), viewer_id)
+            .await?;
+    Ok(Json(ApiResponse::new(items)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/properties/mine",
+    tag = "Properties",
+    security(("bearer_auth" = [])),
+    params(MyPropertiesQuery),
+    responses((status = 200, description = "Current user's listings", body = PaginatedResponse<PropertyDto>))
+)]
+pub async fn my_properties(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Query(query): Query<MyPropertiesQuery>,
+) -> AppResult<Json<PaginatedResponse<PropertyDto>>> {
+    let res = property_service::list_mine(&state.pool, user.id, query).await?;
+    Ok(Json(res))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/properties/{id_or_slug}",
+    tag = "Properties",
+    params(("id_or_slug" = String, Path, description = "Property UUID or slug")),
+    responses(
+        (status = 200, description = "Property detail", body = ApiResponse<PropertyDto>),
+        (status = 404, description = "Property not found")
+    )
+)]
+pub async fn get_property(
+    State(state): State<AppState>,
+    OptionalAuthUser(viewer): OptionalAuthUser,
+    Path(id_or_slug): Path<String>,
+) -> AppResult<Json<ApiResponse<PropertyDto>>> {
+    let viewer_id = viewer.map(|u| u.id);
+    let item = property_service::get_by_id_or_slug(&state.pool, &id_or_slug, viewer_id).await?;
+    Ok(Json(ApiResponse::new(item)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/properties",
+    tag = "Properties",
+    security(("bearer_auth" = [])),
+    request_body = CreatePropertyRequest,
+    responses(
+        (status = 201, description = "Property created", body = ApiResponse<PropertyDto>),
+        (status = 422, description = "Validation error")
+    )
+)]
+pub async fn create_property(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(req): Json<CreatePropertyRequest>,
+) -> AppResult<(StatusCode, Json<ApiResponse<PropertyDto>>)> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let item = property_service::create_property(&state.pool, user.id, &user.email, req).await?;
+    Ok((StatusCode::CREATED, Json(ApiResponse::new(item))))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/properties/{id}",
+    tag = "Properties",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Property UUID")),
+    request_body = CreatePropertyRequest,
+    responses(
+        (status = 200, description = "Property updated", body = ApiResponse<PropertyDto>),
+        (status = 403, description = "Not property owner"),
+        (status = 404, description = "Property not found")
+    )
+)]
+pub async fn update_property(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<CreatePropertyRequest>,
+) -> AppResult<Json<ApiResponse<PropertyDto>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let item = property_service::update_property(&state.pool, id, user.id, req).await?;
+    Ok(Json(ApiResponse::new(item)))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/properties/{id}/status",
+    tag = "Properties",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Property UUID")),
+    request_body = UpdatePropertyStatusRequest,
+    responses(
+        (status = 200, description = "Property status updated", body = ApiResponse<PropertyDto>),
+        (status = 403, description = "Not property owner")
+    )
+)]
+pub async fn update_status(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdatePropertyStatusRequest>,
+) -> AppResult<Json<ApiResponse<PropertyDto>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let item = property_service::update_status(&state.pool, id, user.id, req.status).await?;
+    Ok(Json(ApiResponse::new(item)))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/properties/{id}",
+    tag = "Properties",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Property UUID")),
+    responses(
+        (status = 204, description = "Property deleted"),
+        (status = 403, description = "Not property owner")
+    )
+)]
+pub async fn delete_property(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    property_service::delete_property(&state.pool, &state.config.upload_dir, id, user.id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
