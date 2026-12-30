@@ -471,4 +471,9 @@ export const en: Dictionary = {
   crmNotes: 'Notes',
   crmCalendarEmpty: 'No scheduled viewings or follow-ups yet',
   crmSaveLead: 'Save Lead',
+  drawerExplore: 'Explore',
+  drawerWorkspace: 'Workspace',
+  navFinancialShort: 'Financial',
+  navCompareShort: 'Compare',
+  navInquiriesShort: 'Inquiries',
 };

@@ -469,6 +469,11 @@ export const th = {
   crmNotes: 'บันทึกเพิ่มเติม',
   crmCalendarEmpty: 'ยังไม่มีนัดหมายเข้าชมหรือวันติดตามลูกค้า',
   crmSaveLead: 'บันทึกข้อมูลลูกค้า',
+  drawerExplore: 'สำรวจ',
+  drawerWorkspace: 'จัดการบัญชี',
+  navFinancialShort: 'คำนวณการเงิน',
+  navCompareShort: 'เปรียบเทียบ',
+  navInquiriesShort: 'ข้อความสอบถาม',
 };
 
 export type Dictionary = Record<keyof typeof th, string>;

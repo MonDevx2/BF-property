@@ -471,4 +471,9 @@ export const zh: Dictionary = {
   crmNotes: '备注信息',
   crmCalendarEmpty: '暂无看房预约或跟进提醒',
   crmSaveLead: '保存客户',
+  drawerExplore: '探索',
+  drawerWorkspace: '工作台',
+  navFinancialShort: '金融计算',
+  navCompareShort: '对比房源',
+  navInquiriesShort: '咨询预约',
 };

@@ -119,8 +119,16 @@ export function AppShell({
   const [compareItems, setCompareItems] = useState<CompareItem[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [unreadChats, setUnreadChats] = useState(0);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   const dict = getDictionary(locale);
+
+  useEffect(() => {
+    const onScroll = () => setShowScrollTop(window.scrollY > 260);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     if (!cookieChecked) {
@@ -629,7 +637,7 @@ export function AppShell({
               </div>
 
               <div className={styles.mobileDrawerSection}>
-                <div className={styles.mobileSectionLabel}>Explore</div>
+                <div className={styles.mobileSectionLabel}>{dict.drawerExplore}</div>
                 <div className={styles.mobileNavGrid}>
                   <Link
                     href="/"
@@ -661,7 +669,7 @@ export function AppShell({
                     className={`${styles.mobileTile} ${isActive('/tools/financial') ? styles.mobileTileActive : ''}`}
                   >
                     <Calculator size={16} />
-                    <span className={styles.mobileTileLabel}>{dict.navFinancialTools}</span>
+                    <span className={styles.mobileTileLabel}>{dict.navFinancialShort}</span>
                   </Link>
                   <Link
                     href="/compare"
@@ -669,7 +677,7 @@ export function AppShell({
                     className={`${styles.mobileTile} ${isActive('/compare') ? styles.mobileTileActive : ''}`}
                   >
                     <GitCompareArrows size={16} />
-                    <span className={styles.mobileTileLabel}>{dict.compareTitle}</span>
+                    <span className={styles.mobileTileLabel}>{dict.navCompareShort}</span>
                     {compareItems.length > 0 ? (
                       <span className={styles.mobileTileBadge} style={{ background: 'var(--primary)' }}>
                         {compareItems.length}
@@ -689,7 +697,7 @@ export function AppShell({
 
               {user ? (
                 <div className={styles.mobileDrawerSection}>
-                  <div className={styles.mobileSectionLabel}>Workspace</div>
+                  <div className={styles.mobileSectionLabel}>{dict.drawerWorkspace}</div>
                   <div className={styles.mobileNavGrid}>
                     <Link
                       href="/chat"
@@ -745,7 +753,7 @@ export function AppShell({
                       className={`${styles.mobileTile} ${isActive('/inquiries') ? styles.mobileTileActive : ''}`}
                     >
                       <MessageSquare size={16} />
-                      <span className={styles.mobileTileLabel}>{dict.inquiriesTitle}</span>
+                      <span className={styles.mobileTileLabel}>{dict.navInquiriesShort}</span>
                     </Link>
                     <Link
                       href="/saved-searches"
@@ -892,14 +900,16 @@ export function AppShell({
         </div>
       </footer>
 
-      <button
-        type="button"
-        className={styles.scrollTop}
-        aria-label="Scroll to top"
-        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-      >
-        <ArrowUp size={18} />
-      </button>
+      {showScrollTop && !mobileOpen ? (
+        <button
+          type="button"
+          className={styles.scrollTop}
+          aria-label="Scroll to top"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+        >
+          <ArrowUp size={18} />
+        </button>
+      ) : null}
 
       {showCookie ? (
         <div className={styles.cookieBanner} role="dialog" aria-label="Cookie consent">
@@ -915,49 +925,51 @@ export function AppShell({
         </div>
       ) : null}
 
-      <nav className={styles.mobileBottomNav} aria-label="Mobile bottom navigation" data-testid="mobile-bottom-nav">
-        <Link
-          href="/"
-          className={`${styles.bottomTab} ${pathname === '/' ? styles.bottomTabActive : ''}`}
-        >
-          <Home size={20} />
-          <span className={styles.bottomTabLabel}>{dict.navHome}</span>
-        </Link>
-        <Link
-          href="/properties"
-          className={`${styles.bottomTab} ${isActive('/properties') ? styles.bottomTabActive : ''}`}
-        >
-          <Search size={20} />
-          <span className={styles.bottomTabLabel}>{dict.navProperties}</span>
-        </Link>
-        <Link
-          href="/listings/new"
-          className={styles.bottomTabCenter}
-          aria-label={dict.navAddListing}
-        >
-          <span className={styles.bottomTabCenterIcon}>
-            <PlusCircle size={20} />
-          </span>
-          <span className={styles.bottomTabLabel}>{dict.navAddListing}</span>
-        </Link>
-        <Link
-          href={user ? '/chat' : '/auth/signin'}
-          className={`${styles.bottomTab} ${isActive('/chat') ? styles.bottomTabActive : ''}`}
-        >
-          <MessageCircle size={20} />
-          {unreadChats > 0 ? (
-            <span className={styles.bottomTabBadge}>{unreadChats > 9 ? '9+' : unreadChats}</span>
-          ) : null}
-          <span className={styles.bottomTabLabel}>{dict.navChat}</span>
-        </Link>
-        <Link
-          href={user ? '/profile' : '/auth/signin'}
-          className={`${styles.bottomTab} ${isActive('/profile') || isActive('/auth/signin') ? styles.bottomTabActive : ''}`}
-        >
-          <User size={20} />
-          <span className={styles.bottomTabLabel}>{user ? dict.navProfile : dict.navSignIn}</span>
-        </Link>
-      </nav>
+      {!mobileOpen ? (
+        <nav className={styles.mobileBottomNav} aria-label="Mobile bottom navigation" data-testid="mobile-bottom-nav">
+          <Link
+            href="/"
+            className={`${styles.bottomTab} ${pathname === '/' ? styles.bottomTabActive : ''}`}
+          >
+            <Home size={20} />
+            <span className={styles.bottomTabLabel}>{dict.navHome}</span>
+          </Link>
+          <Link
+            href="/properties"
+            className={`${styles.bottomTab} ${isActive('/properties') ? styles.bottomTabActive : ''}`}
+          >
+            <Search size={20} />
+            <span className={styles.bottomTabLabel}>{dict.navProperties}</span>
+          </Link>
+          <Link
+            href="/listings/new"
+            className={styles.bottomTabCenter}
+            aria-label={dict.navAddListing}
+          >
+            <span className={styles.bottomTabCenterIcon}>
+              <PlusCircle size={20} />
+            </span>
+            <span className={styles.bottomTabLabel}>{dict.navAddListing}</span>
+          </Link>
+          <Link
+            href={user ? '/chat' : '/auth/signin'}
+            className={`${styles.bottomTab} ${isActive('/chat') ? styles.bottomTabActive : ''}`}
+          >
+            <MessageCircle size={20} />
+            {unreadChats > 0 ? (
+              <span className={styles.bottomTabBadge}>{unreadChats > 9 ? '9+' : unreadChats}</span>
+            ) : null}
+            <span className={styles.bottomTabLabel}>{dict.navChat}</span>
+          </Link>
+          <Link
+            href={user ? '/profile' : '/auth/signin'}
+            className={`${styles.bottomTab} ${isActive('/profile') || isActive('/auth/signin') ? styles.bottomTabActive : ''}`}
+          >
+            <User size={20} />
+            <span className={styles.bottomTabLabel}>{user ? dict.navProfile : dict.navSignIn}</span>
+          </Link>
+        </nav>
+      ) : null}
 
       <div className={styles.toastStack} aria-live="polite">
         {toasts.map((t) => (
