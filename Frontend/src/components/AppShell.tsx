@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -10,7 +10,9 @@ import {
   Briefcase,
   Building2,
   Calculator,
+  ChevronDown,
   GitCompareArrows,
+  Globe,
   Heart,
   Home,
   LogOut,
@@ -111,6 +113,8 @@ export function AppShell({
   const [exchangeRates, setExchangeRates] = useState<ExchangeRates>(initialExchangeRates);
   const [ratesLoading, setRatesLoading] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [showCookie, setShowCookie] = useState(false);
   const [cookieChecked, setCookieChecked] = useState(false);
   const [toasts, setToasts] = useState<Array<{ id: number; message: string; kind: 'success' | 'error' | 'info' }>>([]);
@@ -120,8 +124,37 @@ export function AppShell({
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [unreadChats, setUnreadChats] = useState(0);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const controlsRef = useRef<HTMLDivElement>(null);
 
   const dict = getDictionary(locale);
+
+  useEffect(() => {
+    setPrefsOpen(false);
+    setAccountOpen(false);
+    setMobileOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!prefsOpen && !accountOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (controlsRef.current && !controlsRef.current.contains(e.target as Node)) {
+        setPrefsOpen(false);
+        setAccountOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPrefsOpen(false);
+        setAccountOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [prefsOpen, accountOpen]);
 
   useEffect(() => {
     const onScroll = () => setShowScrollTop(window.scrollY > 260);
@@ -390,7 +423,7 @@ export function AppShell({
           </Link>
 
           <nav className={styles.navDesktop} aria-label="Primary">
-            <Link href="/" className={`${styles.navLink} ${isActive('/') ? styles.navActive : ''}`}>
+            <Link href="/" className={`${styles.navLink} ${pathname === '/' ? styles.navActive : ''}`}>
               <Home size={15} />
               <span>{dict.navHome}</span>
             </Link>
@@ -409,155 +442,286 @@ export function AppShell({
               <span>{dict.navAgents}</span>
             </Link>
             <Link
-              href="/listings/new"
-              className={`${styles.navLink} ${isActive('/listings/new') ? styles.navActive : ''}`}
+              href="/tools/financial"
+              className={`${styles.navLink} ${isActive('/tools/financial') ? styles.navActive : ''}`}
             >
+              <Calculator size={15} />
+              <span>{dict.navFinancialShort}</span>
+            </Link>
+          </nav>
+
+          <div className={styles.controls} ref={controlsRef}>
+            <Link href="/listings/new" className={styles.ctaDesktop}>
               <PlusCircle size={15} />
               <span>{dict.navAddListing}</span>
             </Link>
-            {user?.role === 'admin' ? (
-              <Link
-                href="/admin"
-                className={`${styles.navLink} ${isActive('/admin') ? styles.navActive : ''}`}
-              >
-                <ShieldCheck size={15} />
-                <span>Admin</span>
-              </Link>
+
+            {currency !== 'THB' ? (
+              <span className={styles.fxChip} title={fxTooltip} data-testid="header-fx-pill">
+                <span className={`${styles.fxDot} ${exchangeRates.is_live ? styles.fxDotLive : ''}`} />
+                <span className={styles.fxText}>{formatRatePill(currency, exchangeRates)}</span>
+              </span>
             ) : null}
-          </nav>
 
-          <div className={styles.controls}>
-            <select
-              aria-label={dict.langLabel}
-              className={styles.miniSelect}
-              value={locale}
-              onChange={(e) => setPreference({ lang: e.target.value as Locale })}
-            >
-              <option value="th">TH</option>
-              <option value="en">EN</option>
-              <option value="zh">ZH</option>
-            </select>
-
-            <div className={styles.currencyGroup}>
-              <select
-                aria-label={dict.currencyLabel}
-                className={styles.miniSelect}
-                value={currency}
-                onChange={(e) => setPreference({ currency: e.target.value as CurrencyCode })}
-              >
-                <option value="THB">฿ THB</option>
-                <option value="USD">$ USD</option>
-                <option value="CNY">¥ CNY</option>
-              </select>
-              {currency !== 'THB' ? (
-                <span className={styles.fxChip} title={fxTooltip} data-testid="header-fx-pill">
-                  <span className={`${styles.fxDot} ${exchangeRates.is_live ? styles.fxDotLive : ''}`} />
-                  <span className={styles.fxText}>{formatRatePill(currency, exchangeRates)}</span>
-                </span>
-              ) : null}
+            <div className={styles.popoverWrap}>
               <button
                 type="button"
-                className={`${styles.iconBtn} ${styles.fxRefreshBtn}`}
-                aria-label={dict.fxRefresh}
-                title={fxTooltip}
-                disabled={ratesLoading}
-                onClick={() => void refreshExchangeRates(true)}
+                className={styles.prefsTrigger}
+                data-testid="prefs-menu-btn"
+                aria-label={dict.prefsMenuLabel}
+                aria-expanded={prefsOpen}
+                onClick={() => {
+                  setAccountOpen(false);
+                  setMobileOpen(false);
+                  setPrefsOpen((v) => !v);
+                }}
               >
-                <RefreshCw size={14} className={ratesLoading ? styles.spin : ''} />
+                <Globe size={15} />
+                <span>
+                  {locale.toUpperCase()} · {currency === 'THB' ? '฿' : currency === 'USD' ? '$' : '¥'}
+                </span>
               </button>
-            </div>
 
-            <button
-              type="button"
-              className={styles.iconBtn}
-              aria-label={dict.themeToggle}
-              onClick={() => setPreference({ theme: theme === 'dark' ? 'light' : 'dark' })}
-            >
-              {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-            </button>
+              {prefsOpen ? (
+                <div className={`${styles.popoverMenu} ${styles.prefsPopover}`} role="dialog" aria-label={dict.prefsMenuLabel}>
+                  <div className={styles.popoverSection}>
+                    <div className={styles.popoverLabel}>{dict.langLabel}</div>
+                    <div className={styles.popoverSegmentRow}>
+                      {(['th', 'en', 'zh'] as Locale[]).map((code) => (
+                        <button
+                          key={code}
+                          type="button"
+                          className={`${styles.popoverSegmentBtn} ${locale === code ? styles.popoverSegmentActive : ''}`}
+                          onClick={() => setPreference({ lang: code })}
+                        >
+                          {code.toUpperCase()}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className={styles.popoverSection}>
+                    <div className={styles.popoverLabel}>{dict.currencyLabel}</div>
+                    <div className={styles.popoverSegmentRow}>
+                      {(
+                        [
+                          { code: 'THB', label: '฿ THB' },
+                          { code: 'USD', label: '$ USD' },
+                          { code: 'CNY', label: '¥ CNY' },
+                        ] as Array<{ code: CurrencyCode; label: string }>
+                      ).map((item) => (
+                        <button
+                          key={item.code}
+                          type="button"
+                          className={`${styles.popoverSegmentBtn} ${currency === item.code ? styles.popoverSegmentActive : ''}`}
+                          onClick={() => setPreference({ currency: item.code })}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className={styles.popoverFxRow}>
+                      <span className={styles.fxText} title={fxTooltip}>
+                        {formatRatePill(currency, exchangeRates)}
+                      </span>
+                      <button
+                        type="button"
+                        className={styles.iconBtn}
+                        aria-label={dict.fxRefresh}
+                        title={fxTooltip}
+                        disabled={ratesLoading}
+                        onClick={() => void refreshExchangeRates(true)}
+                      >
+                        <RefreshCw size={13} className={ratesLoading ? styles.spin : ''} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className={styles.popoverSection}>
+                    <div className={styles.popoverLabel}>{dict.themeToggle}</div>
+                    <div className={styles.popoverSegmentRow}>
+                      <button
+                        type="button"
+                        className={`${styles.popoverSegmentBtn} ${theme === 'light' ? styles.popoverSegmentActive : ''}`}
+                        onClick={() => setPreference({ theme: 'light' })}
+                      >
+                        <Sun size={14} />
+                        <span>{dict.themeLight}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.popoverSegmentBtn} ${theme === 'dark' ? styles.popoverSegmentActive : ''}`}
+                        onClick={() => setPreference({ theme: 'dark' })}
+                      >
+                        <Moon size={14} />
+                        <span>{dict.themeDark}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
 
             {user ? (
               <div className={styles.authDesktop}>
-                <Link href="/notifications" className={styles.iconBtn} aria-label={dict.notificationsTitle} title={dict.notificationsTitle} style={{ position: 'relative' }}>
+                <Link
+                  href="/chat"
+                  className={`${styles.iconBtn} ${styles.iconBtnBadge}`}
+                  aria-label={dict.navChat}
+                  title={dict.navChat}
+                >
+                  <MessageCircle size={17} />
+                  {unreadChats > 0 ? (
+                    <span className={styles.navBadgeDot}>{unreadChats > 9 ? '9+' : unreadChats}</span>
+                  ) : null}
+                </Link>
+                <Link
+                  href="/notifications"
+                  className={`${styles.iconBtn} ${styles.iconBtnBadge}`}
+                  aria-label={dict.notificationsTitle}
+                  title={dict.notificationsTitle}
+                >
                   <Bell size={17} />
                   {unreadNotifications > 0 ? (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        top: 2,
-                        right: 2,
-                        minWidth: 16,
-                        height: 16,
-                        padding: '0 4px',
-                        borderRadius: 999,
-                        background: '#ef4444',
-                        color: '#fff',
-                        fontSize: '0.65rem',
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        lineHeight: 1,
-                      }}
-                    >
+                    <span className={styles.navBadgeDot}>
                       {unreadNotifications > 9 ? '9+' : unreadNotifications}
                     </span>
                   ) : null}
                 </Link>
-                <Link href="/saved-searches" className={styles.iconBtn} aria-label={dict.savedSearchesTitle} title={dict.savedSearchesTitle}>
-                  <Bookmark size={16} />
-                </Link>
-                <Link href="/chat" className={styles.iconBtn} aria-label={dict.navChat} title={dict.navChat} style={{ position: 'relative' }}>
-                  <MessageCircle size={17} />
-                  {unreadChats > 0 ? (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        top: 2,
-                        right: 2,
-                        minWidth: 16,
-                        height: 16,
-                        padding: '0 4px',
-                        borderRadius: 999,
-                        background: '#ef4444',
-                        color: '#fff',
-                        fontSize: '0.65rem',
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        lineHeight: 1,
-                      }}
-                    >
-                      {unreadChats > 9 ? '9+' : unreadChats}
+
+                <div className={styles.popoverWrap}>
+                  <button
+                    type="button"
+                    className={styles.accountTrigger}
+                    data-testid="account-menu-btn"
+                    aria-label={dict.accountMenuLabel}
+                    aria-expanded={accountOpen}
+                    onClick={() => {
+                      setPrefsOpen(false);
+                      setAccountOpen((v) => !v);
+                    }}
+                  >
+                    <span className={styles.accountAvatar}>
+                      {(user.display_name || user.email || 'U').charAt(0).toUpperCase()}
                     </span>
+                    <span>{user.display_name}</span>
+                    <ChevronDown size={14} />
+                  </button>
+
+                  {accountOpen ? (
+                    <div className={styles.popoverMenu} role="menu" aria-label={dict.accountMenuLabel}>
+                      <div className={styles.accountMenuHeader}>
+                        <span className={styles.accountAvatar}>
+                          {(user.display_name || user.email || 'U').charAt(0).toUpperCase()}
+                        </span>
+                        <div className={styles.accountMenuMeta}>
+                          <div className={styles.accountMenuName}>{user.display_name}</div>
+                          <div className={styles.accountMenuEmail}>{user.email}</div>
+                        </div>
+                      </div>
+
+                      <div className={styles.popoverLabel}>{dict.drawerWorkspace}</div>
+                      <Link
+                        href="/crm"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className={`${styles.accountMenuItem} ${isActive('/crm') ? styles.accountMenuItemActive : ''}`}
+                      >
+                        <Briefcase size={16} />
+                        <span>{dict.navCrm}</span>
+                      </Link>
+                      <Link
+                        href="/my-properties"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className={`${styles.accountMenuItem} ${isActive('/my-properties') ? styles.accountMenuItemActive : ''}`}
+                      >
+                        <Building2 size={16} />
+                        <span>{dict.navMyProperties}</span>
+                      </Link>
+                      <Link
+                        href="/inquiries"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className={`${styles.accountMenuItem} ${isActive('/inquiries') ? styles.accountMenuItemActive : ''}`}
+                      >
+                        <MessageSquare size={16} />
+                        <span>{dict.navInquiriesShort}</span>
+                      </Link>
+
+                      <div className={styles.accountMenuDivider} />
+
+                      <Link
+                        href="/favorites"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className={`${styles.accountMenuItem} ${isActive('/favorites') ? styles.accountMenuItemActive : ''}`}
+                      >
+                        <Heart size={16} />
+                        <span>{dict.navFavorites}</span>
+                      </Link>
+                      <Link
+                        href="/saved-searches"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className={`${styles.accountMenuItem} ${isActive('/saved-searches') ? styles.accountMenuItemActive : ''}`}
+                      >
+                        <Bookmark size={16} />
+                        <span>{dict.savedSearchesTitle}</span>
+                      </Link>
+                      <Link
+                        href="/compare"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className={`${styles.accountMenuItem} ${isActive('/compare') ? styles.accountMenuItemActive : ''}`}
+                      >
+                        <GitCompareArrows size={16} />
+                        <span>{dict.navCompareShort}</span>
+                        {compareItems.length > 0 ? (
+                          <span className={styles.accountMenuCount}>{compareItems.length}</span>
+                        ) : null}
+                      </Link>
+                      <Link
+                        href="/profile"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className={`${styles.accountMenuItem} ${isActive('/profile') ? styles.accountMenuItemActive : ''}`}
+                      >
+                        <User size={16} />
+                        <span>{dict.navProfile}</span>
+                      </Link>
+
+                      {user.role === 'admin' ? (
+                        <>
+                          <div className={styles.accountMenuDivider} />
+                          <Link
+                            href="/admin"
+                            role="menuitem"
+                            onClick={() => setAccountOpen(false)}
+                            className={`${styles.accountMenuItem} ${isActive('/admin') ? styles.accountMenuItemActive : ''}`}
+                          >
+                            <ShieldCheck size={16} />
+                            <span>{dict.adminPanel}</span>
+                          </Link>
+                        </>
+                      ) : null}
+
+                      <div className={styles.accountMenuDivider} />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={styles.accountSignOut}
+                        onClick={() => {
+                          setAccountOpen(false);
+                          void handleSignOut();
+                        }}
+                      >
+                        <LogOut size={16} />
+                        <span>{dict.navSignOut}</span>
+                      </button>
+                    </div>
                   ) : null}
-                </Link>
-                <Link href="/inquiries" className={styles.iconBtn} aria-label={dict.inquiriesTitle} title={dict.inquiriesTitle}>
-                  <MessageSquare size={16} />
-                </Link>
-                <Link href="/crm" className={styles.iconBtn} aria-label={dict.navCrm} title={dict.navCrm} data-testid="nav-crm-icon">
-                  <Briefcase size={16} />
-                </Link>
-                <Link href="/favorites" className={styles.iconBtn} aria-label={dict.navFavorites} title={dict.navFavorites}>
-                  <Heart size={17} />
-                </Link>
-                <Link href="/my-properties" className="btn btn-secondary btn-sm">
-                  {dict.navMyProperties}
-                </Link>
-                <Link href="/profile" className={`btn btn-primary btn-sm ${styles.profileBtn}`}>
-                  <User size={15} />
-                  <span className={styles.profileName}>{user.display_name}</span>
-                </Link>
-                <button
-                  type="button"
-                  className={styles.iconBtn}
-                  onClick={handleSignOut}
-                  aria-label={dict.navSignOut}
-                  title={dict.navSignOut}
-                >
-                  <LogOut size={16} />
-                </button>
+                </div>
               </div>
             ) : (
               <div className={styles.authDesktop}>
@@ -575,7 +739,11 @@ export function AppShell({
               className={styles.mobileMenuBtn}
               aria-label="Toggle menu"
               aria-expanded={mobileOpen}
-              onClick={() => setMobileOpen((v) => !v)}
+              onClick={() => {
+                setPrefsOpen(false);
+                setAccountOpen(false);
+                setMobileOpen((v) => !v);
+              }}
             >
               {mobileOpen ? <X size={20} /> : <Menu size={20} />}
               {!mobileOpen && unreadChats + unreadNotifications > 0 ? (

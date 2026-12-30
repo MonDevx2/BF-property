@@ -476,4 +476,8 @@ export const zh: Dictionary = {
   navFinancialShort: '金融计算',
   navCompareShort: '对比房源',
   navInquiriesShort: '咨询预约',
+  prefsMenuLabel: '语言、货币与主题',
+  accountMenuLabel: '账户菜单',
+  themeLight: '浅色',
+  themeDark: '深色',
 };

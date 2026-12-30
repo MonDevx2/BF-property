@@ -8,7 +8,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![Next.js](https://img.shields.io/badge/Next.js-16.5%20SSR-000000?logo=next.js&logoColor=white)](Frontend/package.json)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1%20Swagger-0d9488?logo=swagger&logoColor=white)](Backend/src/openapi.rs)
-[![Tests](https://img.shields.io/badge/Tests-85%2F85%20Passing-16a34a)](#testing--quality-checks)
+[![Tests](https://img.shields.io/badge/Tests-87%2F87%20Passing-16a34a)](#testing--quality-checks)
 [![Security](https://img.shields.io/badge/OWASP%20Pentest-20%2F20%20Fixed-059669)](docs/SECURITY_PENTEST_REPORT.md)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -31,9 +31,9 @@ User guides and developer technical documentation are intentionally separated:
 
 | Audience | Markdown | PDF (Thai) |
 | :--- | :--- | :--- |
-| **End Users** (Search, Loan Calculator, 100% Complete Listing Wizard, My Properties, Rich Chat, Agents, 360° Tour) | [docs/USER_MANUAL.md](docs/USER_MANUAL.md) | [docs/BF-property-Web-User-Manual-TH.pdf](docs/BF-property-Web-User-Manual-TH.pdf) |
-| **Developers & DevOps** (Architecture, DB Schema, Auth, Security, FX Service, v2.3 API & WS Reference) | [docs/TECHNICAL_DOCS.md](docs/TECHNICAL_DOCS.md) | [docs/BF-property-Web-API-Technical-Docs-TH.pdf](docs/BF-property-Web-API-Technical-Docs-TH.pdf) |
-| **Security & Pentest Report** (OWASP Top 10 / API Top 10 Audit, 20 Fixes, v2.3 Controls, Live Pentest) | [docs/SECURITY_PENTEST_REPORT.md](docs/SECURITY_PENTEST_REPORT.md) | — |
+| **End Users** (Search, Financial Suite, 100% Listing Wizard, QR Brochure, CRM, Rich Chat, Decluttered Navbar) | [docs/USER_MANUAL.md](docs/USER_MANUAL.md) | [docs/BF-property-Web-User-Manual-TH.pdf](docs/BF-property-Web-User-Manual-TH.pdf) |
+| **Developers & DevOps** (Architecture, 17-Table DB Schema, Auth, Security, FX, v2.5 API & WS Reference) | [docs/TECHNICAL_DOCS.md](docs/TECHNICAL_DOCS.md) | [docs/BF-property-Web-API-Technical-Docs-TH.pdf](docs/BF-property-Web-API-Technical-Docs-TH.pdf) |
+| **Security & Pentest Report** (OWASP Top 10 / API Top 10 Audit, 20 Fixes, v2.5 Controls, Live Pentest) | [docs/SECURITY_PENTEST_REPORT.md](docs/SECURITY_PENTEST_REPORT.md) | — |
 | **Interactive API Docs** | Swagger UI | `http://localhost:8080/docs` (OpenAPI 3.1, disabled in prod) |
 
 > Companion mobile application: [`MonDevx2/BF-property-Mobile`](https://github.com/MonDevx2/BF-property-Mobile) (Flutter 3.50 / Dart 3.14).
@@ -130,7 +130,7 @@ docker compose up --build -d
 | Service | URL | Notes |
 | :--- | :--- | :--- |
 | **Web App (Next.js SSR)** | `http://localhost:3000` | TH / EN / ZH interface |
-| **REST API Base** | `http://localhost:8080/api/v1` | JSON API (OpenAPI 2.3.0) |
+| **REST API Base** | `http://localhost:8080/api/v1` | JSON API (OpenAPI 2.5.0) |
 | **Swagger UI (OpenAPI 3.1)** | `http://localhost:8080/docs` | Interactive API tester |
 | **Health / Readiness** | `http://localhost:8080/health/ready` | Liveness & DB check |
 | **Mailpit UI** | `http://localhost:8025` | Local SMTP capture (Docker Compose) |
@@ -211,14 +211,14 @@ cd Frontend && npm audit --audit-level=moderate && npm run typecheck && npm test
 
 Latest verified results (v2.5):
 - **Backend**: `cargo test` **45/45 passed** (33 unit + 3 Postgres integration + 1 `chat_realtime` TCP WS E2E + 4 `security_pentest` + 1 `v2_3` + 1 `v2_4` + 2 `v2_5`) · `clippy -D warnings` **0 errors, 0 warnings**
-- **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **40/40 passed** (6 files) · Next.js standalone build **37 routes clean**
+- **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **42/42 passed** (6 files, incl. Preferences & Account popover tests) · Next.js standalone build **37 routes clean**
 - **Live Verification (`:8080`, `:3000`, `:8090`)**: **44/44 live v2.5 checks** + **23/23 live v2.4 checks** + **20/20 live WS & v2.3 checks** + **36/36 HTTP black-box pentest checks PASSED** — see [docs/SECURITY_PENTEST_REPORT.md](docs/SECURITY_PENTEST_REPORT.md)
 
 ---
 
 ## Branching & Releases
 
-- `master` — Current BF-property v2.1 release
+- `master` — Current BF-property v2.5 release
 - `v1-legacy` (tag) — Backup snapshot of legacy React 17 + Firebase version
 - Feature branches: `feat/rust-postgres-api`, `feat/nextjs-ssr-web`, `feat/modernize-v2`
 

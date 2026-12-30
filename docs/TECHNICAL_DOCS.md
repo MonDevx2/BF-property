@@ -379,5 +379,9 @@ npm run build
 
 ### 4. Verified Test & Build Totals (v2.5)
 - **Backend**: `cargo clippy --all-targets -- -D warnings` (0 errors/warnings), `cargo test` **45/45 passed** (33 unit + 3 `api_integration` + 1 `chat_realtime` + 4 `security_pentest` + 1 `v2_3` + 1 `v2_4` + 2 `v2_5`).
-- **Frontend**: `npm audit --audit-level=moderate` (0 vulnerabilities), `tsc --noEmit` (0 errors), Vitest **40/40 passed** (6 files), Next.js build **37 routes clean**.
+- **Frontend**: `npm audit --audit-level=moderate` (0 vulnerabilities), `tsc --noEmit` (0 errors), Vitest **42/42 passed** (6 files, incl. Preferences & Account popover tests), Next.js build **37 routes clean**.
 - **Live Verification**: **44/44 v2.5 + 23/23 v2.4 + 20/20 WS/v2.3 + 36/36 HTTP pentest checks passed**.
+
+### 5. Decluttered Navigation Shell (`AppShell.tsx` / `AppShell.module.css`)
+- **Desktop (`> 1024px`)**: 4 primary links (`Home`, `Properties`, `Agents`, `Financial`), single `+ Add Listing` CTA pill, unified Preferences popover (`data-testid="prefs-menu-btn"`, grouping Language `TH/EN/ZH`, Currency `THB/USD/CNY` + live FX refresh, and Light/Dark theme), Chat/Notification badges, and Account dropdown menu (`data-testid="account-menu-btn"` consolidating `CRM`, `My Listings`, `Inquiries`, `Favorites`, `Saved Searches`, `Compare`, `Profile`, `Admin`, `Sign Out`). Supports click-outside, `Escape`, and route-change dismissal.
+- **Mobile (`≤ 1024px` / `≤ 768px`)**: Compact 2-control top bar (`🌐 TH · ฿` + `☰` with unread dot), frosted Glass Drawer sheet with user card & 2-column icon tiles (`TH/EN/ZH` concise labels with zero truncation), sticky 5-tab Bottom Bar with elevated center `+` button, scroll-aware back-to-top button (`scrollY > 260`), and `@media print` hiding for clean A4 brochure output.

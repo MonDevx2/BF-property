@@ -476,4 +476,8 @@ export const en: Dictionary = {
   navFinancialShort: 'Financial',
   navCompareShort: 'Compare',
   navInquiriesShort: 'Inquiries',
+  prefsMenuLabel: 'Language, currency & theme',
+  accountMenuLabel: 'Account menu',
+  themeLight: 'Light',
+  themeDark: 'Dark',
 };

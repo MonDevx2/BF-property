@@ -377,4 +377,46 @@ describe('Next.js components', () => {
     expect(screen.getByTestId('price-history-card')).toHaveTextContent('-10%');
     expect(screen.getByText('Reduced')).toBeInTheDocument();
   });
+
+  it('opens Preferences popover revealing language, currency, and theme controls', () => {
+    renderWithShell(<div>Body</div>);
+    fireEvent.click(screen.getByTestId('prefs-menu-btn'));
+    expect(screen.getByRole('button', { name: 'TH' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '$ USD' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Dark/i })).toBeInTheDocument();
+  });
+
+  it('opens Account dropdown menu for signed-in users revealing CRM, listings, favorites, profile, and sign out', () => {
+    render(
+      <AppShell
+        initialUser={{
+          id: 'u1',
+          email: 'demo@bf-property.com',
+          display_name: 'BF Demo Owner',
+          photo_url: null,
+          phone: null,
+          gender: null,
+          birthday: null,
+          role: 'user',
+          email_verified_at: '2026-01-01T00:00:00Z',
+          last_sign_in_at: null,
+          created_at: '2026-01-01T00:00:00Z',
+          favorite_ids: [],
+        }}
+        initialLocale="en"
+        initialCurrency="THB"
+        initialTheme="light"
+        announcement={{ active: false, text: null }}
+      >
+        <div>Body</div>
+      </AppShell>
+    );
+    fireEvent.click(screen.getByTestId('account-menu-btn'));
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByText('Agent CRM')).toBeInTheDocument();
+    expect(within(menu).getByText('My Listings')).toBeInTheDocument();
+    expect(within(menu).getByText('Favorites')).toBeInTheDocument();
+    expect(within(menu).getByText('Profile')).toBeInTheDocument();
+    expect(within(menu).getByText('Sign Out')).toBeInTheDocument();
+  });
 });

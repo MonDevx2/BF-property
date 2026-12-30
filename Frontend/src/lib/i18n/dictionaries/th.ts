@@ -474,6 +474,10 @@ export const th = {
   navFinancialShort: 'คำนวณการเงิน',
   navCompareShort: 'เปรียบเทียบ',
   navInquiriesShort: 'ข้อความสอบถาม',
+  prefsMenuLabel: 'ภาษา สกุลเงิน และธีม',
+  accountMenuLabel: 'เมนูบัญชี',
+  themeLight: 'สว่าง',
+  themeDark: 'มืด',
 };
 
 export type Dictionary = Record<keyof typeof th, string>;
