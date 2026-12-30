@@ -1,0 +1,98 @@
+use crate::error::{AppError, AppResult};
+use chrono::Utc;
+use jsonwebtoken::{decode, encode, DecodingKey, EncodingKey, Header, Validation};
+use rand::RngCore;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Claims {
+    pub sub: String,
+    pub email: String,
+    pub role: String,
+    pub iat: usize,
+    pub exp: usize,
+}
+
+pub fn create_access_token(
+    user_id: Uuid,
+    email: &str,
+    role: &str,
+    secret: &str,
+    expires_secs: i64,
+) -> AppResult<String> {
+    let now = Utc::now().timestamp();
+    let exp = now + expires_secs;
+    let claims = Claims {
+        sub: user_id.to_string(),
+        email: email.to_string(),
+        role: role.to_string(),
+        iat: now.max(0) as usize,
+        exp: exp.max(0) as usize,
+    };
+    encode(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(secret.as_bytes()),
+    )
+    .map_err(|e| AppError::Internal(format!("JWT sign failed: {e}")))
+}
+
+pub fn verify_access_token(token: &str, secret: &str) -> AppResult<Claims> {
+    let data = decode::<Claims>(
+        token,
+        &DecodingKey::from_secret(secret.as_bytes()),
+        &Validation::default(),
+    )
+    .map_err(|_| AppError::Unauthorized("Invalid or expired access token".to_string()))?;
+    Ok(data.claims)
+}
+
+pub fn generate_opaque_token() -> String {
+    let mut bytes = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    hex::encode(bytes)
+}
+
+pub fn hash_token(token: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(token.as_bytes());
+    hex::encode(hasher.finalize())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creates_and_verifies_jwt() {
+        let uid = Uuid::new_v4();
+        let secret = "this-is-a-secure-test-secret-key-32bytes!";
+        let token = create_access_token(uid, "a@b.com", "user", secret, 3600).unwrap();
+        let claims = verify_access_token(&token, secret).unwrap();
+        assert_eq!(claims.sub, uid.to_string());
+        assert_eq!(claims.email, "a@b.com");
+        assert_eq!(claims.role, "user");
+    }
+
+    #[test]
+    fn rejects_wrong_secret_and_expired_token() {
+        let uid = Uuid::new_v4();
+        let token = create_access_token(uid, "a@b.com", "user", "secret-1", 3600).unwrap();
+        assert!(verify_access_token(&token, "secret-2").is_err());
+
+        let expired = create_access_token(uid, "a@b.com", "user", "secret-1", -120).unwrap();
+        assert!(verify_access_token(&expired, "secret-1").is_err());
+    }
+
+    #[test]
+    fn generates_and_hashes_opaque_tokens() {
+        let t1 = generate_opaque_token();
+        let t2 = generate_opaque_token();
+        assert_eq!(t1.len(), 64);
+        assert_ne!(t1, t2);
+        assert_eq!(hash_token(&t1), hash_token(&t1));
+        assert_ne!(hash_token(&t1), hash_token(&t2));
+    }
+}

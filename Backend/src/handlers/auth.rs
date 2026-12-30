@@ -1,0 +1,156 @@
+use crate::dto::auth::{
+    AuthResponse, ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, LogoutRequest,
+    RefreshRequest, RegisterRequest, ResetPasswordRequest,
+};
+use crate::dto::common::{ApiResponse, MessageResponse};
+use crate::error::{AppError, AppResult};
+use crate::middleware::auth::AuthUser;
+use crate::services::auth_service;
+use crate::AppState;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::Json;
+use validator::Validate;
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/register",
+    tag = "Auth",
+    request_body = RegisterRequest,
+    responses(
+        (status = 201, description = "User registered", body = ApiResponse<AuthResponse>),
+        (status = 409, description = "Email already exists"),
+        (status = 422, description = "Validation error")
+    )
+)]
+pub async fn register(
+    State(state): State<AppState>,
+    Json(req): Json<RegisterRequest>,
+) -> AppResult<(StatusCode, Json<ApiResponse<AuthResponse>>)> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let res = auth_service::register(&state.pool, &state.config, req).await?;
+    Ok((StatusCode::CREATED, Json(ApiResponse::new(res))))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/login",
+    tag = "Auth",
+    request_body = LoginRequest,
+    responses(
+        (status = 200, description = "Login successful", body = ApiResponse<AuthResponse>),
+        (status = 401, description = "Invalid credentials")
+    )
+)]
+pub async fn login(
+    State(state): State<AppState>,
+    Json(req): Json<LoginRequest>,
+) -> AppResult<Json<ApiResponse<AuthResponse>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let res = auth_service::login(&state.pool, &state.config, req).await?;
+    Ok(Json(ApiResponse::new(res)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/refresh",
+    tag = "Auth",
+    request_body = RefreshRequest,
+    responses(
+        (status = 200, description = "Token refreshed", body = ApiResponse<AuthResponse>),
+        (status = 401, description = "Invalid refresh token")
+    )
+)]
+pub async fn refresh(
+    State(state): State<AppState>,
+    Json(req): Json<RefreshRequest>,
+) -> AppResult<Json<ApiResponse<AuthResponse>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let res = auth_service::refresh(&state.pool, &state.config, &req.refresh_token).await?;
+    Ok(Json(ApiResponse::new(res)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/logout",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    request_body = Option<LogoutRequest>,
+    responses((status = 204, description = "Logged out"))
+)]
+pub async fn logout(
+    State(state): State<AppState>,
+    user: AuthUser,
+    body: Option<Json<LogoutRequest>>,
+) -> AppResult<StatusCode> {
+    let refresh_token = body.and_then(|Json(b)| b.refresh_token);
+    auth_service::logout(&state.pool, user.id, refresh_token.as_deref()).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/forgot-password",
+    tag = "Auth",
+    request_body = ForgotPasswordRequest,
+    responses((status = 200, description = "Reset instructions sent", body = ApiResponse<MessageResponse>))
+)]
+pub async fn forgot_password(
+    State(state): State<AppState>,
+    Json(req): Json<ForgotPasswordRequest>,
+) -> AppResult<Json<ApiResponse<MessageResponse>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let dev_token =
+        auth_service::forgot_password(&state.pool, &state.config, &state.mailer, &req.email).await?;
+    Ok(Json(ApiResponse::new(MessageResponse {
+        message: "If the email exists, password reset instructions have been sent.".to_string(),
+        reset_token: dev_token,
+    })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/reset-password",
+    tag = "Auth",
+    request_body = ResetPasswordRequest,
+    responses(
+        (status = 200, description = "Password reset", body = ApiResponse<MessageResponse>),
+        (status = 400, description = "Invalid or expired token")
+    )
+)]
+pub async fn reset_password(
+    State(state): State<AppState>,
+    Json(req): Json<ResetPasswordRequest>,
+) -> AppResult<Json<ApiResponse<MessageResponse>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    auth_service::reset_password(&state.pool, &req.token, &req.new_password).await?;
+    Ok(Json(ApiResponse::new(MessageResponse {
+        message: "Password has been reset successfully.".to_string(),
+        reset_token: None,
+    })))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/auth/change-password",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    request_body = ChangePasswordRequest,
+    responses(
+        (status = 200, description = "Password updated", body = ApiResponse<MessageResponse>),
+        (status = 401, description = "Current password incorrect")
+    )
+)]
+pub async fn change_password(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(req): Json<ChangePasswordRequest>,
+) -> AppResult<Json<ApiResponse<MessageResponse>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    auth_service::change_password(&state.pool, user.id, &req.current_password, &req.new_password)
+        .await?;
+    Ok(Json(ApiResponse::new(MessageResponse {
+        message: "Password updated successfully.".to_string(),
+        reset_token: None,
+    })))
+}

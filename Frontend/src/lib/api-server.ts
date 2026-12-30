@@ -1,0 +1,147 @@
+import { cookies } from 'next/headers';
+import type {
+  ApiResponse,
+  CurrencyCode,
+  ExchangeRates,
+  Locale,
+  PaginatedResponse,
+  Property,
+  SearchFiltersState,
+  SystemStatus,
+  ThemeMode,
+  UserProfile,
+} from './types';
+import { DEFAULT_EXCHANGE_RATES } from './currency';
+import { buildSearchQuery } from './property-helpers';
+import { normalizeLocale } from './i18n';
+
+export const API_INTERNAL_BASE = (
+  process.env.API_INTERNAL_URL || 'http://localhost:8080/api/v1'
+).replace(/\/$/, '');
+
+export async function getPreferences(): Promise<{
+  locale: Locale;
+  currency: CurrencyCode;
+  theme: ThemeMode;
+}> {
+  const store = await cookies();
+  const locale = normalizeLocale(store.get('bf_lang')?.value);
+  const rawCurr = store.get('bf_currency')?.value;
+  const currency: CurrencyCode =
+    rawCurr === 'USD' || rawCurr === 'CNY' || rawCurr === 'THB' ? rawCurr : 'THB';
+  const rawTheme = store.get('bf_theme')?.value;
+  const theme: ThemeMode = rawTheme === 'dark' ? 'dark' : 'light';
+  return { locale, currency, theme };
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  const store = await cookies();
+  return store.get('bf_access_token')?.value ?? null;
+}
+
+async function serverFetch<T>(
+  path: string,
+  options: { auth?: boolean; revalidate?: number } = {}
+): Promise<T | null> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (options.auth) {
+    const token = await getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  }
+  try {
+    const res = await fetch(`${API_INTERNAL_BASE}${path}`, {
+      headers,
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchSystemStatus(): Promise<SystemStatus> {
+  const res = await serverFetch<ApiResponse<SystemStatus>>('/system/status');
+  return (
+    res?.data ?? {
+      maintenance: false,
+      announcement: { active: false, text: null },
+    }
+  );
+}
+
+export async function fetchCurrentUser(): Promise<UserProfile | null> {
+  const token = await getAccessToken();
+  if (!token) return null;
+  const res = await serverFetch<ApiResponse<UserProfile>>('/users/me', { auth: true });
+  return res?.data ?? null;
+}
+
+export async function fetchRecommended(limit = 6): Promise<Property[]> {
+  const res = await serverFetch<ApiResponse<Property[]>>(
+    `/properties/recommended?limit=${limit}`,
+    { auth: true }
+  );
+  return res?.data ?? [];
+}
+
+export async function fetchProperties(
+  filters: SearchFiltersState
+): Promise<PaginatedResponse<Property>> {
+  const qs = buildSearchQuery(filters);
+  const res = await serverFetch<PaginatedResponse<Property>>(
+    `/properties${qs ? `?${qs}` : ''}`,
+    { auth: true }
+  );
+  return (
+    res ?? {
+      data: [],
+      meta: { page: 1, limit: 12, total: 0, total_pages: 0 },
+    }
+  );
+}
+
+export async function fetchPropertyBySlugOrId(idOrSlug: string): Promise<Property | null> {
+  const res = await serverFetch<ApiResponse<Property>>(
+    `/properties/${encodeURIComponent(idOrSlug)}`,
+    { auth: true }
+  );
+  return res?.data ?? null;
+}
+
+export async function fetchMyProperties(
+  filters: SearchFiltersState = {}
+): Promise<PaginatedResponse<Property>> {
+  const qs = buildSearchQuery(filters);
+  const res = await serverFetch<PaginatedResponse<Property>>(
+    `/properties/mine${qs ? `?${qs}` : ''}`,
+    { auth: true }
+  );
+  return (
+    res ?? {
+      data: [],
+      meta: { page: 1, limit: 12, total: 0, total_pages: 0 },
+    }
+  );
+}
+
+export async function fetchFavorites(
+  filters: SearchFiltersState = {}
+): Promise<PaginatedResponse<Property>> {
+  const qs = buildSearchQuery(filters);
+  const res = await serverFetch<PaginatedResponse<Property>>(
+    `/favorites${qs ? `?${qs}` : ''}`,
+    { auth: true }
+  );
+  return (
+    res ?? {
+      data: [],
+      meta: { page: 1, limit: 12, total: 0, total_pages: 0 },
+    }
+  );
+}
+
+export async function fetchExchangeRates(): Promise<ExchangeRates> {
+  const res = await serverFetch<ApiResponse<ExchangeRates>>('/reference/exchange-rates');
+  return res?.data ?? DEFAULT_EXCHANGE_RATES;
+}

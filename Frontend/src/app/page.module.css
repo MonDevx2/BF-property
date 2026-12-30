@@ -1,0 +1,155 @@
+.hero {
+  position: relative;
+  min-height: 460px;
+  display: flex;
+  align-items: center;
+  background-image: linear-gradient(
+      115deg,
+      rgba(10, 27, 54, 0.88) 0%,
+      rgba(15, 45, 92, 0.72) 52%,
+      rgba(13, 148, 136, 0.42) 100%
+    ),
+    url('/images/hero/section-main-img.jpg');
+  background-size: cover;
+  background-position: center;
+  color: #fff;
+  padding: 3.75rem 0 4rem;
+}
+
+.heroInner {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.heroCopy {
+  max-width: 680px;
+}
+
+.heroTitle {
+  margin: 0;
+  font-size: clamp(2rem, 4.4vw, 3.05rem);
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.heroSubtitle {
+  margin: 0.85rem 0 0;
+  font-size: clamp(1rem, 1.5vw, 1.12rem);
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.typeGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.imageCard {
+  position: relative;
+  display: block;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  box-shadow: var(--shadow-sm);
+}
+
+.imageCard img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.imageCard:hover img {
+  transform: scale(1.06);
+}
+
+.imageOverlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(10, 22, 42, 0.84) 0%, rgba(10, 22, 42, 0.14) 60%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1.15rem 1.25rem;
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.imageCta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  font-weight: 500;
+  opacity: 0.85;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+
+.imageCard:hover .imageCta {
+  opacity: 1;
+  transform: translateX(3px);
+}
+
+.provinceGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.1rem;
+}
+
+.stepsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.stepCard {
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.stepNum {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+
+.stepCard h3 {
+  margin: 0.25rem 0 0;
+  font-size: 1.08rem;
+}
+
+.stepCard p {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 960px) {
+  .typeGrid,
+  .stepsGrid {
+    grid-template-columns: 1fr;
+  }
+  .provinceGrid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .provinceGrid {
+    grid-template-columns: 1fr;
+  }
+}
