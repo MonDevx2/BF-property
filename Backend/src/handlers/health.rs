@@ -29,7 +29,10 @@ pub async fn liveness() -> Json<ApiResponse<HealthResponse>> {
 )]
 pub async fn readiness(
     State(state): State<AppState>,
-) -> Result<Json<ApiResponse<HealthResponse>>, (axum::http::StatusCode, Json<ApiResponse<HealthResponse>>)> {
+) -> Result<
+    Json<ApiResponse<HealthResponse>>,
+    (axum::http::StatusCode, Json<ApiResponse<HealthResponse>>),
+> {
     match sqlx::query_scalar::<_, i32>("SELECT 1")
         .fetch_one(&state.pool)
         .await
@@ -57,10 +60,11 @@ pub async fn readiness(
 pub async fn system_status(
     State(state): State<AppState>,
 ) -> Result<Json<ApiResponse<SystemStatusResponse>>, AppError> {
-    let rows: Vec<(String, Value)> =
-        sqlx::query_as("SELECT key, value FROM system_settings WHERE key IN ('maintenance', 'announcement')")
-            .fetch_all(&state.pool)
-            .await?;
+    let rows: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT key, value FROM system_settings WHERE key IN ('maintenance', 'announcement')",
+    )
+    .fetch_all(&state.pool)
+    .await?;
 
     let mut maintenance = false;
     let mut announcement = AnnouncementDto {

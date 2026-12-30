@@ -8,7 +8,7 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![Next.js](https://img.shields.io/badge/Next.js-16.5%20SSR-000000?logo=next.js&logoColor=white)](Frontend/package.json)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1%20Swagger-0d9488?logo=swagger&logoColor=white)](Backend/src/openapi.rs)
-[![Tests](https://img.shields.io/badge/Tests-63%2F63%20Passing-16a34a)](#testing--quality-checks)
+[![Tests](https://img.shields.io/badge/Tests-67%2F67%20Passing-16a34a)](#testing--quality-checks)
 [![Security](https://img.shields.io/badge/OWASP%20Pentest-20%2F20%20Fixed-059669)](docs/SECURITY_PENTEST_REPORT.md)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -154,6 +154,11 @@ Copy `.env.example` to `.env`. Key variables (full reference in [docs/TECHNICAL_
 
 ---
 
+## What's New in v2.2 (Real-Time Buyer–Seller Chat)
+
+- **Instant WebSocket Chat (`/chat` & `/api/v1/chat/ws`)**: Direct real-time messaging between buyers and sellers linked to each property (`UNIQUE (property_id, buyer_id)`), with **online/offline presence**, **typing indicators**, **read receipts (`✓`/`✓✓`)**, role filters (`All`/`Buying`/`Selling`), unread header badge, exponential backoff reconnect, and offline in-app notifications.
+- **Hardened WebSocket Security**: **Single-use 30-second opaque WS tickets** (`POST /chat/ws-ticket`, `401` on replay), **CSWSH `Origin` validation** (`403` on untrusted origins), strict room-participant authorization (`buyer_id`/`seller_id`), max `5` sockets/user, `8,192 B` frame cap, `20 cmds / 10s` rate limit, and XSS-safe React JSX rendering.
+
 ## What's New in v2.1
 
 - **Buyer Experience**: Sale / Rent (`listing_intent`) with deposit & lease terms, **Map Split View** with bounding-box area search (`min_lat`/`max_lat`/`min_lng`/`max_lng`), **Property Comparison** (`/compare`, up to 3 listings), **Saved Searches**, and **In-App Notifications** (new match & **Price Drop** alerts with `last_price` tracking).
@@ -162,14 +167,15 @@ Copy `.env.example` to `.env`. Key variables (full reference in [docs/TECHNICAL_
 
 ## API Overview
 
-Base path: `/api/v1` (interactive spec at `/docs` · OpenAPI 2.1.0).
+Base path: `/api/v1` (interactive spec at `/docs` · OpenAPI 2.2.0).
 
 - **Auth & Verification**: `POST /auth/{register,login,refresh,logout,forgot-password,reset-password,request-email-verification,verify-email}`, `PUT /auth/change-password`
 - **Users**: `GET/PUT /users/me`, `POST /users/me/avatar`
 - **Properties & Analytics**: `GET/POST /properties` (supports `listing_intent`, `verified_only`, `min_lat/max_lat/min_lng/max_lng`), `GET /properties/{recommended,mine,mine/analytics,{id_or_slug}}`, `PUT/DELETE /properties/{id}`, `PATCH /properties/{id}/status`, `POST /properties/{id}/report`
+- **Real-Time Chat (WebSocket & REST)**: `POST/GET /chat/rooms`, `GET/POST /chat/rooms/{id}/messages`, `POST /chat/rooms/{id}/read`, `POST /chat/ws-ticket`, `GET /chat/ws?ticket=<opaque>`
 - **Uploads**: `POST /uploads/images?category=outside|inside|avatars` (magic-byte validated + resized ≤ 1600px + 480px `_thumb.*`)
 - **Favorites, Alerts & Inquiries**: `GET/POST/DELETE /favorites`, `GET/POST/DELETE /saved-searches`, `GET /notifications`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all`, `GET/POST /properties/{id}/inquiries`, `GET /inquiries/mine`, `GET/POST /inquiries/{id}/replies`, `PATCH /inquiries/{id}/appointment`
-- **Admin (`role=admin`)**: `GET /admin/overview`, `GET /admin/users`, `PATCH /admin/users/{id}/role`, `GET /admin/properties`, `PATCH /admin/properties/{id}/verify`, `DELETE /admin/properties/{id}`, `GET/PATCH /admin/reports`, `PUT /admin/system/settings`
+- **Admin (`role=admin`)**: `GET /admin/overview`, `GET /admin/users`, `PATCH /admin/users/{id}/role`, `GET /admin/properties`, `PATCH /admin/properties/{id}/verify`, `DELETE /admin/properties/{id}`, `GET/PATCH /admin/reports`, `GET /admin/audit-logs`, `PUT /admin/system/settings`
 - **Reference & System**: `GET /reference/{exchange-rates,provinces,options}`, `POST /subscriptions`, `GET /health`, `GET /health/ready`, `GET /api/v1/system/status`
 
 ---
@@ -177,17 +183,17 @@ Base path: `/api/v1` (interactive spec at `/docs` · OpenAPI 2.1.0).
 ## Testing & Quality Checks
 
 ```bash
-# Backend: unit + PostgreSQL integration tests and strict Clippy
-cd Backend && cargo test && cargo clippy --all-targets -- -D warnings
+# Backend: unit + PostgreSQL integration + WS E2E + pentest tests and strict Clippy
+cd Backend && DATABASE_URL=postgres://bfproperty:bfproperty@localhost:5432/bfproperty_test cargo test && cargo clippy --all-targets -- -D warnings
 
-# Frontend: TypeScript check, Vitest suite, and production SSR build
-cd Frontend && npm run typecheck && npm test && npm run build
+# Frontend: dependency audit, TypeScript check, Vitest suite, and production SSR build
+cd Frontend && npm audit --audit-level=moderate && npm run typecheck && npm test && npm run build
 ```
 
 Latest verified results:
-- **Backend**: `cargo test` **35/35 passed** (28 unit + 3 Postgres integration + 4 `security_pentest` covering 17 vectors) · `clippy` **0 errors, 0 warnings**
-- **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **28/28 passed** · Next.js standalone build **29 routes clean**
-- **Live Black-Box Pentest (`:8080`, `:3000`, `:8090`)**: **35/35 checks passed** — see [docs/SECURITY_PENTEST_REPORT.md](docs/SECURITY_PENTEST_REPORT.md)
+- **Backend**: `cargo test` **38/38 passed** (30 unit + 3 Postgres integration + 1 `chat_realtime` TCP WS E2E + 4 `security_pentest` covering 17 vectors) · `clippy` **0 errors, 0 warnings**
+- **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **29/29 passed** · Next.js standalone build **30 routes clean**
+- **Live Verification (`:8080`, `:3000`, `:8090`)**: **36/36 HTTP black-box pentest checks passed** + **12/12 live 2-party WebSocket checks passed** — see [docs/SECURITY_PENTEST_REPORT.md](docs/SECURITY_PENTEST_REPORT.md)
 
 ---
 

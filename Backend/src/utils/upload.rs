@@ -113,7 +113,10 @@ fn optimize_and_thumb(raw: &[u8], orig_ext: &str) -> Option<(Vec<u8>, Vec<u8>, &
         .with_guessed_format()
         .ok()?;
     let format = reader.format()?;
-    if !matches!(format, ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP) {
+    if !matches!(
+        format,
+        ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP
+    ) {
         return None;
     }
 
@@ -191,7 +194,10 @@ pub async fn remove_local_upload_if_owned(upload_dir: &Path, url: &str) {
         return;
     };
     let rel_path = Path::new(rel);
-    if !rel_path.components().all(|c| matches!(c, Component::Normal(_))) {
+    if !rel_path
+        .components()
+        .all(|c| matches!(c, Component::Normal(_)))
+    {
         return;
     }
 
@@ -238,7 +244,10 @@ mod tests {
 
     #[test]
     fn detects_jpeg_png_webp_magic_bytes() {
-        assert_eq!(detect_image_extension(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("jpg"));
+        assert_eq!(
+            detect_image_extension(&[0xFF, 0xD8, 0xFF, 0xE0]),
+            Some("jpg")
+        );
         assert_eq!(
             detect_image_extension(&[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00]),
             Some("png")

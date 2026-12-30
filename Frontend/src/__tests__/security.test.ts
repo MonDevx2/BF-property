@@ -34,6 +34,8 @@ describe('Security helpers', () => {
   it('blocks BFF proxy traversal and non-allowlisted prefixes', () => {
     expect(validateProxyPath(['properties', 'villa-1'])).toContain('/api/v1/properties/villa-1');
     expect(validateProxyPath(['admin', 'audit-logs'])).toContain('/api/v1/admin/audit-logs');
+    expect(validateProxyPath(['chat', 'ws-ticket'])).toContain('/api/v1/chat/ws-ticket');
+    expect(validateProxyPath(['chat', 'rooms'])).toContain('/api/v1/chat/rooms');
     expect(validateProxyPath(['..', 'health'])).toBeNull();
     expect(validateProxyPath(['properties', '..'])).toBeNull();
     expect(validateProxyPath(['unknown', 'route'])).toBeNull();

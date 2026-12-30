@@ -8,6 +8,7 @@ use crate::dto::auth::{
     LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest, ResetPasswordRequest,
     VerifyEmailRequest,
 };
+use crate::dto::chat::{CreateChatRoomRequest, SendChatMessageRequest, WsTicketResponse};
 use crate::dto::common::{
     AnnouncementDto, ApiResponse, HealthResponse, MessageResponse, PaginatedResponse,
     PaginationMeta, SystemStatusResponse,
@@ -25,6 +26,7 @@ use crate::dto::user::UpdateProfileRequest;
 use crate::error::{ErrorBody, ErrorResponse};
 use crate::handlers;
 use crate::models::alert::{NotificationItem, NotificationsResponse, SavedSearch};
+use crate::models::chat::{ChatMessageDto, ChatRoomSummary, ChatRoomsListResponse};
 use crate::models::inquiry::{
     ContactInquiry, InquiryReply, InquiryThreadSummary, MyInquiriesResponse, Subscription,
 };
@@ -59,8 +61,8 @@ impl Modify for SecurityAddon {
 #[openapi(
     info(
         title = "BF-property REST API",
-        version = "2.1.0",
-        description = "Standardized Rust (Axum + SQLx + PostgreSQL) REST API for BF-property Web & Mobile"
+        version = "2.2.0",
+        description = "Standardized Rust (Axum + SQLx + PostgreSQL + WebSocket) REST API for BF-property Web & Mobile"
     ),
     modifiers(&SecurityAddon),
     paths(
@@ -98,6 +100,12 @@ impl Modify for SecurityAddon {
         handlers::inquiries::list_replies,
         handlers::inquiries::create_reply,
         handlers::inquiries::update_appointment,
+        handlers::chat::create_room,
+        handlers::chat::list_rooms,
+        handlers::chat::list_messages,
+        handlers::chat::send_message,
+        handlers::chat::mark_read,
+        handlers::chat::issue_ws_ticket,
         handlers::alerts::list_saved_searches,
         handlers::alerts::create_saved_search,
         handlers::alerts::delete_saved_search,
@@ -156,6 +164,12 @@ impl Modify for SecurityAddon {
         CreateInquiryRequest,
         CreateInquiryReplyRequest,
         UpdateAppointmentStatusRequest,
+        ChatRoomSummary,
+        ChatMessageDto,
+        ChatRoomsListResponse,
+        CreateChatRoomRequest,
+        SendChatMessageRequest,
+        WsTicketResponse,
         SavedSearch,
         CreateSavedSearchRequest,
         NotificationItem,
@@ -192,6 +206,11 @@ impl Modify for SecurityAddon {
         ApiResponse<MyInquiriesResponse>,
         ApiResponse<InquiryReply>,
         ApiResponse<Vec<InquiryReply>>,
+        ApiResponse<ChatRoomSummary>,
+        ApiResponse<ChatMessageDto>,
+        ApiResponse<Vec<ChatMessageDto>>,
+        ApiResponse<ChatRoomsListResponse>,
+        ApiResponse<WsTicketResponse>,
         ApiResponse<SavedSearch>,
         ApiResponse<Vec<SavedSearch>>,
         ApiResponse<NotificationItem>,

@@ -7,6 +7,7 @@ import { LoanCalculator } from '@/components/LoanCalculator';
 import { ContactOwnerForm } from '@/components/ContactOwnerForm';
 import { SignInForm, SignUpForm } from '@/components/AuthForms';
 import { SearchFilters } from '@/components/SearchFilters';
+import { ChatClient } from '@/components/ChatClient';
 import type { Property } from '@/lib/types';
 
 vi.mock('next/navigation', () => ({
@@ -164,5 +165,62 @@ describe('Next.js components', () => {
     renderWithShell(<ContactOwnerForm propertyId={sampleProperty.id} />);
     expect(screen.getByLabelText(/Preferred Viewing Date/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Preferred Time Slot/i)).toBeInTheDocument();
+  });
+
+  it('renders ChatClient safely without executing injected HTML strings', () => {
+    const xssPayload = '<img src=x onerror="alert(1)">Hello Seller';
+    render(
+      <AppShell
+        initialUser={{
+          id: 'buyer-1',
+          email: 'buyer@bf-property.com',
+          display_name: 'Buyer One',
+          photo_url: null,
+          phone: null,
+          gender: null,
+          birthday: null,
+          role: 'user',
+          email_verified_at: '2026-01-01T00:00:00Z',
+          last_sign_in_at: '2026-12-30T00:00:00Z',
+          created_at: '2026-01-01T00:00:00Z',
+          favorite_ids: [],
+        }}
+        initialLocale="en"
+        initialCurrency="THB"
+        initialTheme="light"
+        announcement={{ active: false, text: null }}
+      >
+        <ChatClient
+          initialRooms={{
+            rooms: [
+              {
+                id: 'room-1',
+                property_id: sampleProperty.id,
+                property_name: sampleProperty.name,
+                property_slug: sampleProperty.slug,
+                property_image: sampleProperty.first_image,
+                property_price: sampleProperty.price,
+                listing_intent: 'sale',
+                buyer_id: 'buyer-1',
+                seller_id: sampleProperty.owner_id,
+                counterpart_id: sampleProperty.owner_id,
+                counterpart_name: 'Owner One',
+                counterpart_avatar: null,
+                counterpart_role: 'seller',
+                counterpart_online: true,
+                last_message_preview: xssPayload,
+                last_message_at: '2026-12-30T01:00:00Z',
+                unread_count: 1,
+                created_at: '2026-12-30T00:00:00Z',
+              },
+            ],
+            total_unread: 1,
+          }}
+        />
+      </AppShell>
+    );
+    expect(screen.getAllByText('Owner One').length).toBeGreaterThan(0);
+    expect(screen.getByText(xssPayload)).toBeInTheDocument();
+    expect(document.querySelector('img[onerror]')).toBeNull();
   });
 });

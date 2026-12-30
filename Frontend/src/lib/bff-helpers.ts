@@ -9,6 +9,7 @@ export const ALLOWED_PROXY_PREFIXES = new Set([
   'users',
   'favorites',
   'inquiries',
+  'chat',
   'saved-searches',
   'notifications',
   'uploads',

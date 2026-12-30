@@ -81,7 +81,10 @@ pub async fn create_inquiry(
         owner_id,
         "new_inquiry",
         &format!("New inquiry on {prop_name}"),
-        &format!("{} sent an inquiry regarding /properties/{prop_slug}", inquiry.name),
+        &format!(
+            "{} sent an inquiry regarding /properties/{prop_slug}",
+            inquiry.name
+        ),
         Some("/inquiries"),
     )
     .await;
@@ -99,8 +102,7 @@ pub async fn list_property_inquiries(
         .fetch_optional(pool)
         .await?;
 
-    let (owner_id,) =
-        prop.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
+    let (owner_id,) = prop.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
     if owner_id != user_id {
         return Err(AppError::Forbidden(
             "Only the listing owner can view inquiries".to_string(),
@@ -289,12 +291,11 @@ pub async fn add_reply(
     let access = load_inquiry_access(pool, inquiry_id).await?;
     let role_label = ensure_participant(&access, user_id, user_email, user_role, email_verified)?;
 
-    let display_name: String =
-        sqlx::query_scalar("SELECT display_name FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_optional(pool)
-            .await?
-            .unwrap_or_else(|| user_email.to_string());
+    let display_name: String = sqlx::query_scalar("SELECT display_name FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?
+        .unwrap_or_else(|| user_email.to_string());
 
     let reply: InquiryReply = sqlx::query_as(
         r#"
@@ -393,7 +394,11 @@ pub async fn update_appointment_status(
         .await;
     }
     mailer
-        .send_email(&access.sender_email, &format!("BF-property: {title}"), &body)
+        .send_email(
+            &access.sender_email,
+            &format!("BF-property: {title}"),
+            &body,
+        )
         .await;
 
     Ok(updated)

@@ -140,7 +140,12 @@ fn push_public_filters<'a>(qb: &mut QueryBuilder<'a, Postgres>, query: &'a Prope
     if query.verified_only == Some(true) {
         qb.push(" AND p.is_verified = TRUE");
     }
-    if let Some(prov) = query.province.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(prov) = query
+        .province
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         qb.push(" AND p.province = ");
         qb.push_bind(prov);
     }
@@ -252,7 +257,8 @@ pub async fn list_mine(
     let limit = query.limit.unwrap_or(12).clamp(1, 50);
     let offset = ((page - 1) as i64) * (limit as i64);
 
-    let mut count_qb = QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM properties p WHERE p.owner_id = ");
+    let mut count_qb =
+        QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM properties p WHERE p.owner_id = ");
     count_qb.push_bind(owner_id);
     if let Some(status) = query.status.filter(|v| (1..=4).contains(v)) {
         count_qb.push(" AND p.status = ");
@@ -455,8 +461,16 @@ pub async fn create_property(
         .contact_email
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| owner_email.to_string());
-    let rent_deposit = if intent == "rent" { req.rent_deposit } else { None };
-    let min_lease_months = if intent == "rent" { req.min_lease_months } else { None };
+    let rent_deposit = if intent == "rent" {
+        req.rent_deposit
+    } else {
+        None
+    };
+    let min_lease_months = if intent == "rent" {
+        req.min_lease_months
+    } else {
+        None
+    };
 
     let (id,): (Uuid,) = sqlx::query_as(
         r#"
@@ -481,8 +495,18 @@ pub async fn create_property(
     .bind(owner_id)
     .bind(&slug)
     .bind(req.name.trim())
-    .bind(req.project_name.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .bind(req.building.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(
+        req.project_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(
+        req.building
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(req.property_type)
     .bind(intent)
     .bind(req.status.unwrap_or(1))
@@ -569,11 +593,15 @@ pub async fn update_property(
 
     let outside = match req.outside_images {
         Some(list) => list,
-        None => serde_json::from_value::<Vec<ImageItem>>(existing.outside_images).unwrap_or_default(),
+        None => {
+            serde_json::from_value::<Vec<ImageItem>>(existing.outside_images).unwrap_or_default()
+        }
     };
     let inside = match req.inside_images {
         Some(list) => list,
-        None => serde_json::from_value::<Vec<ImageItem>>(existing.inside_images).unwrap_or_default(),
+        None => {
+            serde_json::from_value::<Vec<ImageItem>>(existing.inside_images).unwrap_or_default()
+        }
     };
     let first_image = req
         .first_image
@@ -602,8 +630,18 @@ pub async fn update_property(
         "#,
     )
     .bind(req.name.trim())
-    .bind(req.project_name.as_deref().map(str::trim).filter(|s| !s.is_empty()))
-    .bind(req.building.as_deref().map(str::trim).filter(|s| !s.is_empty()))
+    .bind(
+        req.project_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(
+        req.building
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(req.property_type)
     .bind(&new_intent)
     .bind(req.status.unwrap_or(existing.status))
@@ -623,11 +661,20 @@ pub async fn update_property(
     .bind(req.longitude.unwrap_or(existing.longitude))
     .bind(req.address.unwrap_or(existing.address).trim().to_string())
     .bind(req.landmark.unwrap_or(existing.landmark).trim().to_string())
-    .bind(req.sub_district.unwrap_or(existing.sub_district).trim().to_string())
+    .bind(
+        req.sub_district
+            .unwrap_or(existing.sub_district)
+            .trim()
+            .to_string(),
+    )
     .bind(req.district.unwrap_or(existing.district).trim().to_string())
     .bind(req.province.trim())
     .bind(req.zip_code.unwrap_or(existing.zip_code).trim().to_string())
-    .bind(req.furniture.map(|f| json!(f)).unwrap_or(existing.furniture))
+    .bind(
+        req.furniture
+            .map(|f| json!(f))
+            .unwrap_or(existing.furniture),
+    )
     .bind(
         req.central_services
             .map(|c| json!(c))
@@ -716,7 +763,8 @@ async fn delete_property_row_and_files(
     upload_dir: &Path,
     existing: PropertyRow,
 ) -> AppResult<()> {
-    let outside: Vec<ImageItem> = serde_json::from_value(existing.outside_images).unwrap_or_default();
+    let outside: Vec<ImageItem> =
+        serde_json::from_value(existing.outside_images).unwrap_or_default();
     let inside: Vec<ImageItem> = serde_json::from_value(existing.inside_images).unwrap_or_default();
 
     sqlx::query("DELETE FROM properties WHERE id = $1")
@@ -728,7 +776,8 @@ async fn delete_property_row_and_files(
         if !is_upload_still_referenced(pool, &img.original).await {
             remove_local_upload_if_owned(upload_dir, &img.original).await;
         }
-        if img.thumbnail != img.original && !is_upload_still_referenced(pool, &img.thumbnail).await {
+        if img.thumbnail != img.original && !is_upload_still_referenced(pool, &img.thumbnail).await
+        {
             remove_local_upload_if_owned(upload_dir, &img.thumbnail).await;
         }
     }

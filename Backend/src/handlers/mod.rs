@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod alerts;
 pub mod auth;
+pub mod chat;
 pub mod favorites;
 pub mod health;
 pub mod inquiries;

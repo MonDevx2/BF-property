@@ -17,7 +17,10 @@ fn sanitize_header_value(raw: &str) -> String {
 
 fn is_local_dev_smtp(host: &str, port: u16) -> bool {
     let h = host.trim().to_ascii_lowercase();
-    matches!(h.as_str(), "localhost" | "127.0.0.1" | "::1" | "mailpit" | "mailhog") || port == 1025
+    matches!(
+        h.as_str(),
+        "localhost" | "127.0.0.1" | "::1" | "mailpit" | "mailhog"
+    ) || port == 1025
 }
 
 impl Mailer {
@@ -32,7 +35,10 @@ impl Mailer {
     }
 
     pub fn is_configured(&self) -> bool {
-        self.host.as_deref().map(|h| !h.trim().is_empty()).unwrap_or(false)
+        self.host
+            .as_deref()
+            .map(|h| !h.trim().is_empty())
+            .unwrap_or(false)
     }
 
     pub async fn send_email(&self, to: &str, subject: &str, body: &str) {

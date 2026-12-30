@@ -13,6 +13,7 @@ import {
   Home,
   LogOut,
   Menu,
+  MessageCircle,
   MessageSquare,
   Moon,
   PlusCircle,
@@ -24,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  ChatRoomsListResponse,
   CurrencyCode,
   ExchangeRates,
   Locale,
@@ -66,6 +68,8 @@ interface AppContextValue {
   clearCompare: () => void;
   unreadNotifications: number;
   refreshNotificationsCount: () => Promise<void>;
+  unreadChats: number;
+  refreshChatsCount: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -111,6 +115,7 @@ export function AppShell({
   const [newsletterState, setNewsletterState] = useState<'idle' | 'loading' | 'done' | 'err'>('idle');
   const [compareItems, setCompareItems] = useState<CompareItem[]>([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [unreadChats, setUnreadChats] = useState(0);
 
   const dict = getDictionary(locale);
 
@@ -215,9 +220,23 @@ export function AppShell({
     }
   }, [user]);
 
+  const refreshChatsCount = useCallback(async () => {
+    if (!user) {
+      setUnreadChats(0);
+      return;
+    }
+    try {
+      const res = await apiProxy<{ data: ChatRoomsListResponse }>('chat/rooms');
+      if (res?.data) setUnreadChats(res.data.total_unread ?? 0);
+    } catch {
+      // silent
+    }
+  }, [user]);
+
   useEffect(() => {
     void refreshNotificationsCount();
-  }, [refreshNotificationsCount, pathname]);
+    void refreshChatsCount();
+  }, [refreshNotificationsCount, refreshChatsCount, pathname]);
 
   const refreshExchangeRates = useCallback(
     async (force = true) => {
@@ -277,6 +296,7 @@ export function AppShell({
     await authPost('logout');
     setUser(null);
     setUnreadNotifications(0);
+    setUnreadChats(0);
     setMobileOpen(false);
     router.push('/');
     router.refresh();
@@ -341,6 +361,8 @@ export function AppShell({
         clearCompare,
         unreadNotifications,
         refreshNotificationsCount,
+        unreadChats,
+        refreshChatsCount,
       }}
     >
       {announcement.active && announcement.text ? (
@@ -467,6 +489,32 @@ export function AppShell({
                 <Link href="/saved-searches" className={styles.iconBtn} aria-label={dict.savedSearchesTitle} title={dict.savedSearchesTitle}>
                   <Bookmark size={16} />
                 </Link>
+                <Link href="/chat" className={styles.iconBtn} aria-label={dict.navChat} title={dict.navChat} style={{ position: 'relative' }}>
+                  <MessageCircle size={17} />
+                  {unreadChats > 0 ? (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 2,
+                        right: 2,
+                        minWidth: 16,
+                        height: 16,
+                        padding: '0 4px',
+                        borderRadius: 999,
+                        background: '#ef4444',
+                        color: '#fff',
+                        fontSize: '0.65rem',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        lineHeight: 1,
+                      }}
+                    >
+                      {unreadChats > 9 ? '9+' : unreadChats}
+                    </span>
+                  ) : null}
+                </Link>
                 <Link href="/inquiries" className={styles.iconBtn} aria-label={dict.inquiriesTitle} title={dict.inquiriesTitle}>
                   <MessageSquare size={16} />
                 </Link>
@@ -536,6 +584,9 @@ export function AppShell({
                   {dict.notificationsTitle} {unreadNotifications > 0 ? `(${unreadNotifications})` : ''}
                 </Link>
                 <Link href="/saved-searches" onClick={() => setMobileOpen(false)}>{dict.savedSearchesTitle}</Link>
+                <Link href="/chat" onClick={() => setMobileOpen(false)}>
+                  {dict.navChat} {unreadChats > 0 ? `(${unreadChats})` : ''}
+                </Link>
                 <Link href="/inquiries" onClick={() => setMobileOpen(false)}>{dict.inquiriesTitle}</Link>
                 <Link href="/favorites" onClick={() => setMobileOpen(false)}>{dict.navFavorites}</Link>
                 <Link href="/my-properties" onClick={() => setMobileOpen(false)}>{dict.navMyProperties}</Link>

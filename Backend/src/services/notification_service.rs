@@ -31,10 +31,7 @@ pub async fn create_notification(
     Ok(item)
 }
 
-pub async fn list_notifications(
-    pool: &PgPool,
-    user_id: Uuid,
-) -> AppResult<NotificationsResponse> {
+pub async fn list_notifications(pool: &PgPool, user_id: Uuid) -> AppResult<NotificationsResponse> {
     let items: Vec<NotificationItem> = sqlx::query_as(
         r#"
         SELECT id, user_id, kind, title, body, link, is_read, created_at
@@ -122,11 +119,10 @@ pub async fn create_saved_search(
         ));
     }
 
-    let count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM saved_searches WHERE user_id = $1")
-            .bind(user_id)
-            .fetch_one(pool)
-            .await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM saved_searches WHERE user_id = $1")
+        .bind(user_id)
+        .fetch_one(pool)
+        .await?;
     if count >= 20 {
         return Err(AppError::BadRequest(
             "Maximum of 20 saved searches per account".to_string(),
@@ -286,12 +282,7 @@ pub async fn notify_matching_saved_searches(pool: &PgPool, mailer: &Mailer, prop
     }
 }
 
-pub async fn notify_price_drop(
-    pool: &PgPool,
-    mailer: &Mailer,
-    prop: &PropertyDto,
-    old_price: i64,
-) {
+pub async fn notify_price_drop(pool: &PgPool, mailer: &Mailer, prop: &PropertyDto, old_price: i64) {
     let rows: Result<Vec<(Uuid, String)>, _> = sqlx::query_as(
         r#"
         SELECT f.user_id, u.email
@@ -318,7 +309,9 @@ pub async fn notify_price_drop(
 
     for (uid, email) in users {
         let _ = create_notification(pool, uid, "price_drop", &title, &body, Some(&link)).await;
-        mailer.send_email(&email, &format!("BF-property: {title}"), &body).await;
+        mailer
+            .send_email(&email, &format!("BF-property: {title}"), &body)
+            .await;
     }
 }
 

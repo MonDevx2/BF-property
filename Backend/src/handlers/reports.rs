@@ -30,13 +30,8 @@ pub async fn report_property(
         Some(u) => (Some(u.id), Some(u.email)),
         None => (None, None),
     };
-    let report = report_service::create_report(
-        &state.pool,
-        id,
-        reporter_id,
-        reporter_email.as_deref(),
-        req,
-    )
-    .await?;
+    let report =
+        report_service::create_report(&state.pool, id, reporter_id, reporter_email.as_deref(), req)
+            .await?;
     Ok((StatusCode::CREATED, Json(ApiResponse::new(report))))
 }

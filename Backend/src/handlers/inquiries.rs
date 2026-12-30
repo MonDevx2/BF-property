@@ -28,14 +28,9 @@ pub async fn create_inquiry(
     Json(req): Json<CreateInquiryRequest>,
 ) -> AppResult<(StatusCode, Json<ApiResponse<ContactInquiry>>)> {
     req.validate().map_err(AppError::from_validation_errors)?;
-    let inquiry = inquiry_service::create_inquiry(
-        &state.pool,
-        &state.mailer,
-        id,
-        sender.map(|u| u.id),
-        req,
-    )
-    .await?;
+    let inquiry =
+        inquiry_service::create_inquiry(&state.pool, &state.mailer, id, sender.map(|u| u.id), req)
+            .await?;
     Ok((StatusCode::CREATED, Json(ApiResponse::new(inquiry))))
 }
 
@@ -70,13 +65,9 @@ pub async fn my_inquiries(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> AppResult<Json<ApiResponse<MyInquiriesResponse>>> {
-    let res = inquiry_service::list_my_inquiries(
-        &state.pool,
-        user.id,
-        &user.email,
-        user.email_verified,
-    )
-    .await?;
+    let res =
+        inquiry_service::list_my_inquiries(&state.pool, user.id, &user.email, user.email_verified)
+            .await?;
     Ok(Json(ApiResponse::new(res)))
 }
 

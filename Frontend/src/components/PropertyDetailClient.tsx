@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import {
   BadgeCheck,
@@ -21,6 +22,7 @@ import {
   Layers,
   MapPin,
   Maximize2,
+  MessageCircle,
   RefreshCw,
   Share2,
   TrendingDown,
@@ -45,6 +47,7 @@ import styles from './PropertyDetail.module.css';
 const LeafletMap = dynamic(() => import('./LeafletMap'), { ssr: false });
 
 export function PropertyDetailClient({ property }: { property: Property }) {
+  const router = useRouter();
   const {
     user,
     locale,
@@ -64,6 +67,34 @@ export function PropertyDetailClient({ property }: { property: Property }) {
   const [reportReason, setReportReason] = useState('wrong_price');
   const [reportDetails, setReportDetails] = useState('');
   const [reporting, setReporting] = useState(false);
+  const [startingChat, setStartingChat] = useState(false);
+
+  const handleStartChat = async () => {
+    if (!user) {
+      router.push('/auth/signin');
+      return;
+    }
+    if (user.id === property.owner_id) {
+      router.push('/chat');
+      return;
+    }
+    setStartingChat(true);
+    try {
+      const res = await apiProxy<{ data: { id: string } }>('chat/rooms', {
+        method: 'POST',
+        body: JSON.stringify({ property_id: property.id }),
+      });
+      if (res?.data?.id) {
+        router.push(`/chat?room=${encodeURIComponent(res.data.id)}`);
+      } else {
+        toast(dict.chatStartError, 'error');
+      }
+    } catch {
+      toast(dict.chatStartError, 'error');
+    } finally {
+      setStartingChat(false);
+    }
+  };
 
   const outside = property.outside_images?.length
     ? property.outside_images.map((i) => resolveImageUrl(i.original))
@@ -370,12 +401,24 @@ export function PropertyDetailClient({ property }: { property: Property }) {
 
         <aside className={styles.sideCol}>
           <div className={styles.sticky}>
-            <ContactOwnerForm propertyId={property.id} />
-            <div className={`card ${styles.ownerCard}`}>
+            <div className={`card ${styles.ownerCard}`} style={{ gap: '0.65rem' }}>
               <span className={styles.muted}>{dict.contactOwnerTitle}</span>
               <strong>{property.owner_name}</strong>
               <span className={styles.muted}>{property.contact_email}</span>
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: '100%', marginTop: '0.25rem' }}
+                disabled={startingChat}
+                onClick={() => void handleStartChat()}
+              >
+                <MessageCircle size={16} />
+                <span>
+                  {user?.id === property.owner_id ? dict.navChat : dict.chatWithSeller}
+                </span>
+              </button>
             </div>
+            <ContactOwnerForm propertyId={property.id} />
           </div>
         </aside>
       </div>

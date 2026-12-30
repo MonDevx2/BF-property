@@ -67,8 +67,12 @@ pub async fn upload_avatar(
         .map_err(|e| AppError::BadRequest(format!("Failed to read uploaded file: {e}")))?;
 
     let saved = save_image_bytes(&state.config.upload_dir, "avatars", &bytes).await?;
-    let profile =
-        user_service::update_avatar(&state.pool, &state.config.upload_dir, user.id, saved.thumbnail)
-            .await?;
+    let profile = user_service::update_avatar(
+        &state.pool,
+        &state.config.upload_dir,
+        user.id,
+        saved.thumbnail,
+    )
+    .await?;
     Ok(Json(ApiResponse::new(profile)))
 }

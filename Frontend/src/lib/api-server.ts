@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 import type {
   AdminOverview,
   ApiResponse,
+  ChatRoomsListResponse,
   CurrencyCode,
   ExchangeRates,
   Locale,
@@ -142,6 +143,13 @@ export async function fetchMyInquiries(): Promise<MyInquiriesResponse> {
     auth: true,
   });
   return res?.data ?? { received: [], sent: [] };
+}
+
+export async function fetchChatRooms(): Promise<ChatRoomsListResponse> {
+  const res = await serverFetch<ApiResponse<ChatRoomsListResponse>>('/chat/rooms', {
+    auth: true,
+  });
+  return res?.data ?? { rooms: [], total_unread: 0 };
 }
 
 export async function fetchSavedSearches(): Promise<SavedSearch[]> {

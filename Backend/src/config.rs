@@ -51,16 +51,20 @@ impl Config {
             .and_then(|v| v.parse().ok())
             .unwrap_or(30);
         let cors_origins = env::var("CORS_ORIGINS")
-            .unwrap_or_else(|_| "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080".to_string())
+            .unwrap_or_else(|_| {
+                "http://localhost:3000,http://127.0.0.1:3000,http://localhost:8080".to_string()
+            })
             .split(',')
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .collect();
-        let upload_dir = PathBuf::from(env::var("UPLOAD_DIR").unwrap_or_else(|_| "./uploads".to_string()));
-        let seed_assets_dir =
-            PathBuf::from(env::var("SEED_ASSETS_DIR").unwrap_or_else(|_| "./seed_assets".to_string()));
-        let public_base_url = env::var("PUBLIC_BASE_URL")
-            .unwrap_or_else(|_| format!("http://localhost:{api_port}"));
+        let upload_dir =
+            PathBuf::from(env::var("UPLOAD_DIR").unwrap_or_else(|_| "./uploads".to_string()));
+        let seed_assets_dir = PathBuf::from(
+            env::var("SEED_ASSETS_DIR").unwrap_or_else(|_| "./seed_assets".to_string()),
+        );
+        let public_base_url =
+            env::var("PUBLIC_BASE_URL").unwrap_or_else(|_| format!("http://localhost:{api_port}"));
         let seed_demo_data = env::var("SEED_DEMO_DATA")
             .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(app_env == "development");
@@ -98,7 +102,8 @@ impl Config {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
-        let smtp_from = env::var("SMTP_FROM").unwrap_or_else(|_| "noreply@bf-property.local".to_string());
+        let smtp_from =
+            env::var("SMTP_FROM").unwrap_or_else(|_| "noreply@bf-property.local".to_string());
 
         Self {
             app_env,

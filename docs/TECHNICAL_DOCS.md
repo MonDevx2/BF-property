@@ -267,3 +267,30 @@ npm run build
   - `Backend/tests/security_pentest.rs` (**17 attack vectors**, รันบน DB แยก `bfproperty_test`) **4/4 passed**
   - `Frontend/src/__tests__/security.test.ts` **5/5 passed**
   - Live Black-Box Pentest (`:8080`, `:3000`, `:8090`) **35/35 checks passed**
+
+---
+
+## 13. ระบบแชท Real-Time (WebSocket Hub & Single-Use Ticket Auth — v2.2)
+
+- **Database Migration (`20260104000004_realtime_chat.sql`)**:
+  - `chat_rooms`: `UNIQUE (property_id, buyer_id)`, `CHECK (buyer_id <> seller_id)`, `last_message_preview`, `last_message_at`, trigger `trg_chat_rooms_updated_at`
+  - `chat_messages`: `room_id` CASCADE, `sender_id`, `body` (`1..2000`), `read_at`, index สำหรับนับ unread อย่างรวดเร็ว
+  - Seed ข้อมูลสนทนาเดโมอัตโนมัติ (idempotent) ระหว่าง `admin@bf-property.com` (ผู้ซื้อ) กับ `demo@bf-property.com` (ผู้ขาย) บนประกาศ `grand-residence-sukhumvit` (3 ข้อความภาษาไทย)
+- **WebSocket Hub (`Backend/src/services/chat_hub.rs`)**:
+  - **Single-use ticket** อายุ 30 วินาที (เก็บใน memory capped `10,000` รายการ), ใช้แล้วลบทิ้งทันที (replay → `401`)
+  - จำกัดสูงสุด **5 sockets/user**, **max frame 8,192 bytes**, และ rate limit **20 commands / 10 วินาที**
+  - รองรับ Events: `connected`, `message`, `typing`, `read`, `presence`, `pong`, `error` และ Client Commands: `send_message`, `typing`, `mark_read`, `ping`
+- **CSWSH & Authorization (`Backend/src/handlers/chat.rs`)**:
+  - ตรวจ header `Origin` เทียบ `CORS_ORIGINS` ก่อนอัปเกรด WebSocket (origin แปลกปลอม → `403`)
+  - ตรวจ `token_version` / บัญชีจาก PostgreSQL สด และอนุญาตเฉพาะ `buyer_id`/`seller_id` ของห้อง (outsider BOLA → `403`, self-chat → `400`, hidden listing `status=4` → `404`)
+  - เมื่ออีกฝ่ายออฟไลน์ ระบบสร้าง in-app notification ให้อัตโนมัติ
+- **Endpoints (`OpenAPI 2.2.0`)**:
+  - `POST /api/v1/chat/rooms`, `GET /api/v1/chat/rooms`, `GET /api/v1/chat/rooms/{id}/messages`, `POST /api/v1/chat/rooms/{id}/messages`, `POST /api/v1/chat/rooms/{id}/read`, `POST /api/v1/chat/ws-ticket`, `GET /api/v1/chat/ws?ticket=<opaque>`
+- **Next.js Integration (`Frontend/src/components/ChatClient.tsx`, `/chat`)**:
+  - เพิ่ม `'chat'` ใน `ALLOWED_PROXY_PREFIXES` (`bff-helpers.ts`) และเพิ่ม `ws://localhost:8080 wss:` ใน CSP `connect-src` (`next.config.ts`)
+  - Exponential backoff reconnect (`1s → 15s`), heartbeat ping ทุก `25s`, REST fallback และแสดงผลข้อความผ่าน React JSX (XSS-safe)
+- **ผลทดสอบล่าสุด v2.2**:
+  - **Backend**: `clippy -D warnings` **0 warnings** · `cargo test` (`bfproperty_test`) **38/38 passed** (30 unit + 3 `api_integration` + 1 `chat_realtime` TCP WS E2E + 4 `security_pentest`)
+  - **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **29/29 passed** · `next build` **30 routes clean**
+  - **Live Verification**: `test_live_chat_ws.py` **12/12 passed** (รวม tunnel ผ่าน `:8090` proxy) · `run_live_pentest.py` **36/36 passed**
+

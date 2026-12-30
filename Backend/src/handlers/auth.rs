@@ -102,7 +102,8 @@ pub async fn forgot_password(
 ) -> AppResult<Json<ApiResponse<MessageResponse>>> {
     req.validate().map_err(AppError::from_validation_errors)?;
     let dev_token =
-        auth_service::forgot_password(&state.pool, &state.config, &state.mailer, &req.email).await?;
+        auth_service::forgot_password(&state.pool, &state.config, &state.mailer, &req.email)
+            .await?;
     Ok(Json(ApiResponse::new(MessageResponse {
         message: "If the email exists, password reset instructions have been sent.".to_string(),
         reset_token: dev_token,

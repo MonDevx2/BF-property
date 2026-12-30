@@ -45,7 +45,10 @@ mod tests {
     fn slugifies_ascii_and_falls_back_for_thai_only() {
         assert_eq!(slugify("Luxury Villa, Bangkok!"), "luxury-villa-bangkok");
         assert_eq!(slugify("บ้านเดี่ยวเชียงใหม่"), "property");
-        assert_eq!(slugify("Modern Condo / Sukhumvit 21"), "modern-condo-sukhumvit-21");
+        assert_eq!(
+            slugify("Modern Condo / Sukhumvit 21"),
+            "modern-condo-sukhumvit-21"
+        );
     }
 
     #[test]

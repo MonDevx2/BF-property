@@ -66,7 +66,12 @@ struct SeedProp<'a> {
     detail: &'a str,
 }
 
-async fn insert_seed_property(pool: &PgPool, demo_user_id: Uuid, demo_email: &str, p: &SeedProp<'_>) {
+async fn insert_seed_property(
+    pool: &PgPool,
+    demo_user_id: Uuid,
+    demo_email: &str,
+    p: &SeedProp<'_>,
+) {
     let images = json!([
         { "original": p.img, "thumbnail": p.img },
         { "original": "/uploads/seed/house-1.jpg", "thumbnail": "/uploads/seed/house-1.jpg" }
@@ -288,17 +293,13 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
         insert_seed_property(pool, demo_user_id, demo_email, p).await;
     }
 
-    let existing_sale: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM properties WHERE listing_intent = 'sale'",
-    )
-    .fetch_one(pool)
-    .await
-    .unwrap_or(0);
-    if existing_sale > 0 {
-        return;
-    }
-
-    let items = vec![
+    let existing_sale: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM properties WHERE listing_intent = 'sale'")
+            .fetch_one(pool)
+            .await
+            .unwrap_or(0);
+    if existing_sale == 0 {
+        let items = vec![
         SeedProp {
             slug: "grand-residence-sukhumvit",
             name: "Grand Residence Sukhumvit",
@@ -549,9 +550,73 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
         },
     ];
 
-    for p in &items {
-        insert_seed_property(pool, demo_user_id, demo_email, p).await;
+        for p in &items {
+            insert_seed_property(pool, demo_user_id, demo_email, p).await;
+        }
     }
 
-    tracing::info!("Seeded BF-property demo user, admin user, and 10 properties");
+    // Seed one sample buyer-seller chat conversation idempotently
+    let admin_id_opt: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM users WHERE email = $1")
+        .bind(admin_email)
+        .fetch_optional(pool)
+        .await
+        .ok()
+        .flatten();
+    let prop_id_opt: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM properties WHERE slug = 'grand-residence-sukhumvit'")
+            .fetch_optional(pool)
+            .await
+            .ok()
+            .flatten();
+    if let (Some((admin_id,)), Some((prop_id,))) = (admin_id_opt, prop_id_opt) {
+        if admin_id != demo_user_id {
+            if let Ok((room_id,)) = sqlx::query_as::<_, (Uuid,)>(
+                r#"
+                INSERT INTO chat_rooms (property_id, buyer_id, seller_id)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (property_id, buyer_id) DO UPDATE SET updated_at = NOW()
+                RETURNING id
+                "#,
+            )
+            .bind(prop_id)
+            .bind(admin_id)
+            .bind(demo_user_id)
+            .fetch_one(pool)
+            .await
+            {
+                let msg_count: i64 =
+                    sqlx::query_scalar("SELECT COUNT(*) FROM chat_messages WHERE room_id = $1")
+                        .bind(room_id)
+                        .fetch_one(pool)
+                        .await
+                        .unwrap_or(0);
+                if msg_count == 0 {
+                    let seed_msgs = [
+                        (admin_id, "สวัสดีครับ สนใจบ้าน Grand Residence Sukhumvit ยังว่างอยู่ไหมครับ?"),
+                        (demo_user_id, "สวัสดีครับ ยังพร้อมขายอยู่ครับ สามารถนัดเข้าชมโครงการได้ทุกวัน 10:00–18:00 น. เลยครับ"),
+                        (admin_id, "ยอดเยี่ยมเลยครับ เสาร์นี้เวลา 13:00 น. สะดวกไหมครับ?"),
+                    ];
+                    for (sender, body) in seed_msgs {
+                        let _ = sqlx::query(
+                            "INSERT INTO chat_messages (room_id, sender_id, body) VALUES ($1, $2, $3)",
+                        )
+                        .bind(room_id)
+                        .bind(sender)
+                        .bind(body)
+                        .execute(pool)
+                        .await;
+                    }
+                    let _ = sqlx::query(
+                        "UPDATE chat_rooms SET last_message_preview = $1, last_message_at = NOW() WHERE id = $2",
+                    )
+                    .bind("ยอดเยี่ยมเลยครับ เสาร์นี้เวลา 13:00 น. สะดวกไหมครับ?")
+                    .bind(room_id)
+                    .execute(pool)
+                    .await;
+                }
+            }
+        }
+    }
+
+    tracing::info!("Seeded BF-property demo user, admin user, 10 properties, and demo chat");
 }

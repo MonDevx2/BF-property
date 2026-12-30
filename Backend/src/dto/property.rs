@@ -12,19 +12,31 @@ pub struct CreatePropertyRequest {
     pub project_name: Option<String>,
     #[validate(length(max = 120))]
     pub building: Option<String>,
-    #[validate(range(min = 1, max = 3, message = "property_type must be 1 (House), 2 (Townhouse), or 3 (Condo)"))]
+    #[validate(range(
+        min = 1,
+        max = 3,
+        message = "property_type must be 1 (House), 2 (Townhouse), or 3 (Condo)"
+    ))]
     pub property_type: i16,
     #[validate(length(max = 10))]
     pub listing_intent: Option<String>,
     #[validate(range(min = 1, max = 4, message = "status must be 1..4"))]
     pub status: Option<i16>,
-    #[validate(range(min = 0, max = 100_000_000_000i64, message = "price must be non-negative"))]
+    #[validate(range(
+        min = 0,
+        max = 100_000_000_000i64,
+        message = "price must be non-negative"
+    ))]
     pub price: i64,
     #[validate(range(min = 0, max = 100_000_000_000i64))]
     pub rent_deposit: Option<i64>,
     #[validate(range(min = 1, max = 120))]
     pub min_lease_months: Option<i32>,
-    #[validate(range(min = 1.0, max = 1_000_000.0, message = "property_size must be positive"))]
+    #[validate(range(
+        min = 1.0,
+        max = 1_000_000.0,
+        message = "property_size must be positive"
+    ))]
     pub property_size: f64,
     #[validate(range(min = 1, max = 3, message = "family_size must be 1..3"))]
     pub family_size: Option<i16>,

@@ -73,6 +73,9 @@ pub struct VerifyPropertyRequest {
 pub struct UpdateSystemSettingsRequest {
     pub maintenance: bool,
     pub announcement_active: bool,
-    #[validate(length(max = 500, message = "announcement_text must not exceed 500 characters"))]
+    #[validate(length(
+        max = 500,
+        message = "announcement_text must not exceed 500 characters"
+    ))]
     pub announcement_text: Option<String>,
 }

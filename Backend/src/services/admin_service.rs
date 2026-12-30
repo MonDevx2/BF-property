@@ -72,7 +72,12 @@ pub async fn list_users(
     let offset = ((page - 1) as i64) * (limit as i64);
 
     let mut count_qb = QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM users u WHERE 1=1");
-    if let Some(s) = query.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(s) = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let p = escape_like_pattern(s);
         count_qb.push(" AND (u.email ILIKE ");
         count_qb.push_bind(p.clone());
@@ -91,7 +96,12 @@ pub async fn list_users(
         WHERE 1=1
         "#,
     );
-    if let Some(s) = query.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(s) = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let p = escape_like_pattern(s);
         qb.push(" AND (u.email ILIKE ");
         qb.push_bind(p.clone());
@@ -186,9 +196,15 @@ pub async fn list_properties(
     let limit = query.limit.unwrap_or(20).clamp(1, 100);
     let offset = ((page - 1) as i64) * (limit as i64);
 
-    let mut count_qb =
-        QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM properties p JOIN users u ON u.id = p.owner_id WHERE 1=1");
-    if let Some(s) = query.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    let mut count_qb = QueryBuilder::<Postgres>::new(
+        "SELECT COUNT(*) FROM properties p JOIN users u ON u.id = p.owner_id WHERE 1=1",
+    );
+    if let Some(s) = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let p = escape_like_pattern(s);
         count_qb.push(" AND (p.name ILIKE ");
         count_qb.push_bind(p.clone());
@@ -216,7 +232,12 @@ pub async fn list_properties(
         WHERE 1=1
         "#,
     );
-    if let Some(s) = query.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(s) = query
+        .search
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let p = escape_like_pattern(s);
         qb.push(" AND (p.name ILIKE ");
         qb.push_bind(p.clone());
@@ -320,10 +341,7 @@ pub async fn force_delete_property(
     Ok(())
 }
 
-pub async fn list_reports(
-    pool: &PgPool,
-    status: Option<&str>,
-) -> AppResult<Vec<AdminReportItem>> {
+pub async fn list_reports(pool: &PgPool, status: Option<&str>) -> AppResult<Vec<AdminReportItem>> {
     let mut qb = QueryBuilder::<Postgres>::new(
         r#"
         SELECT r.id, r.property_id, p.name AS property_name, p.slug AS property_slug,

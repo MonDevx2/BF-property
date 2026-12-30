@@ -39,7 +39,12 @@ pub async fn update_profile(
     user_id: Uuid,
     req: UpdateProfileRequest,
 ) -> AppResult<UserProfile> {
-    let birthday = match req.birthday.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    let birthday = match req
+        .birthday
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         Some(raw) => Some(NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(|_| {
             AppError::Validation("birthday must be formatted as YYYY-MM-DD".to_string(), None)
         })?),

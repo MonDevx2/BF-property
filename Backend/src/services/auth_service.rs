@@ -33,14 +33,12 @@ async fn issue_token_pair(
     let refresh_hash = hash_token(&refresh_token);
     let expires_at = Utc::now() + Duration::days(config.jwt_refresh_expires_days);
 
-    sqlx::query(
-        "INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)",
-    )
-    .bind(user.id)
-    .bind(refresh_hash)
-    .bind(expires_at)
-    .execute(pool)
-    .await?;
+    sqlx::query("INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)")
+        .bind(user.id)
+        .bind(refresh_hash)
+        .bind(expires_at)
+        .execute(pool)
+        .await?;
 
     let favorites = user_service::get_favorite_ids(pool, user.id).await?;
     Ok(AuthResponse {
@@ -65,7 +63,9 @@ pub async fn register(
         .fetch_optional(pool)
         .await?;
     if existing.is_some() {
-        return Err(AppError::Conflict("Email is already registered".to_string()));
+        return Err(AppError::Conflict(
+            "Email is already registered".to_string(),
+        ));
     }
 
     let password_hash = hash_password_async(req.password).await?;
@@ -97,11 +97,7 @@ pub async fn register(
     issue_token_pair(pool, config, user).await
 }
 
-pub async fn login(
-    pool: &PgPool,
-    config: &Config,
-    req: LoginRequest,
-) -> AppResult<AuthResponse> {
+pub async fn login(pool: &PgPool, config: &Config, req: LoginRequest) -> AppResult<AuthResponse> {
     let email = req.email.trim().to_ascii_lowercase();
 
     #[derive(sqlx::FromRow)]
@@ -135,7 +131,9 @@ pub async fn login(
             json!({ "reason": "unknown_email" }),
         )
         .await;
-        return Err(AppError::Unauthorized("Invalid email or password".to_string()));
+        return Err(AppError::Unauthorized(
+            "Invalid email or password".to_string(),
+        ));
     };
 
     if let Some(until) = login_row.locked_until {
@@ -149,7 +147,11 @@ pub async fn login(
 
     let ok = verify_password_async(req.password, login_row.password_hash).await;
     if !ok {
-        let next_attempts = if login_row.locked_until.map(|u| u <= Utc::now()).unwrap_or(false) {
+        let next_attempts = if login_row
+            .locked_until
+            .map(|u| u <= Utc::now())
+            .unwrap_or(false)
+        {
             1
         } else {
             login_row.failed_login_attempts.saturating_add(1)
@@ -192,7 +194,9 @@ pub async fn login(
             )
             .await;
         }
-        return Err(AppError::Unauthorized("Invalid email or password".to_string()));
+        return Err(AppError::Unauthorized(
+            "Invalid email or password".to_string(),
+        ));
     }
 
     let updated: UserRow = sqlx::query_as(
@@ -259,10 +263,11 @@ pub async fn refresh(
                     .bind(victim_id)
                     .execute(&mut *tx)
                     .await;
-                let _ = sqlx::query("UPDATE users SET token_version = token_version + 1 WHERE id = $1")
-                    .bind(victim_id)
-                    .execute(&mut *tx)
-                    .await;
+                let _ =
+                    sqlx::query("UPDATE users SET token_version = token_version + 1 WHERE id = $1")
+                        .bind(victim_id)
+                        .execute(&mut *tx)
+                        .await;
                 let _ = tx.commit().await;
 
                 audit_service::log_security_event(
@@ -442,10 +447,12 @@ pub async fn reset_password(pool: &PgPool, token: &str, new_password: &str) -> A
     .execute(&mut *tx)
     .await?;
 
-    sqlx::query("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL")
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
 
     tx.commit().await?;
 
@@ -477,11 +484,12 @@ pub async fn change_password(
         .fetch_optional(pool)
         .await?;
 
-    let (existing_hash,) =
-        row.ok_or_else(|| AppError::NotFound("User not found".to_string()))?;
+    let (existing_hash,) = row.ok_or_else(|| AppError::NotFound("User not found".to_string()))?;
 
     if !verify_password_async(current_password.to_string(), existing_hash).await {
-        return Err(AppError::Unauthorized("Current password is incorrect".to_string()));
+        return Err(AppError::Unauthorized(
+            "Current password is incorrect".to_string(),
+        ));
     }
 
     let new_hash = hash_password_async(new_password.to_string()).await?;
@@ -493,10 +501,12 @@ pub async fn change_password(
     .bind(user_id)
     .execute(&mut *tx)
     .await?;
-    sqlx::query("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL")
-        .bind(user_id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
 
     audit_service::log_security_event(

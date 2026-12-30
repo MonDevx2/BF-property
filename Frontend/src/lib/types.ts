@@ -273,3 +273,39 @@ export interface SearchFiltersState {
   page?: string;
   limit?: string;
 }
+
+export interface ChatRoomSummary {
+  id: string;
+  property_id: string;
+  property_name: string;
+  property_slug: string;
+  property_image: string | null;
+  property_price: number;
+  listing_intent: string;
+  buyer_id: string;
+  seller_id: string;
+  counterpart_id: string;
+  counterpart_name: string;
+  counterpart_avatar: string | null;
+  counterpart_role: 'buyer' | 'seller';
+  counterpart_online: boolean;
+  last_message_preview: string;
+  last_message_at: string;
+  unread_count: number;
+  created_at: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  room_id: string;
+  sender_id: string;
+  sender_name: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface ChatRoomsListResponse {
+  rooms: ChatRoomSummary[];
+  total_unread: number;
+}

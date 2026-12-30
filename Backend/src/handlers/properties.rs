@@ -119,14 +119,9 @@ pub async fn create_property(
     Json(req): Json<CreatePropertyRequest>,
 ) -> AppResult<(StatusCode, Json<ApiResponse<PropertyDto>>)> {
     req.validate().map_err(AppError::from_validation_errors)?;
-    let item = property_service::create_property(
-        &state.pool,
-        &state.mailer,
-        user.id,
-        &user.email,
-        req,
-    )
-    .await?;
+    let item =
+        property_service::create_property(&state.pool, &state.mailer, user.id, &user.email, req)
+            .await?;
     Ok((StatusCode::CREATED, Json(ApiResponse::new(item))))
 }
 
@@ -150,7 +145,8 @@ pub async fn update_property(
     Json(req): Json<CreatePropertyRequest>,
 ) -> AppResult<Json<ApiResponse<PropertyDto>>> {
     req.validate().map_err(AppError::from_validation_errors)?;
-    let item = property_service::update_property(&state.pool, &state.mailer, id, user.id, req).await?;
+    let item =
+        property_service::update_property(&state.pool, &state.mailer, id, user.id, req).await?;
     Ok(Json(ApiResponse::new(item)))
 }
 

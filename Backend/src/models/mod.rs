@@ -1,4 +1,5 @@
 pub mod alert;
+pub mod chat;
 pub mod inquiry;
 pub mod property;
 pub mod reference;

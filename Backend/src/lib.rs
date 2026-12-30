@@ -33,6 +33,7 @@ pub struct AppState {
     pub config: Config,
     pub mailer: Mailer,
     pub exchange_rates: services::exchange_rate_service::ExchangeRateService,
+    pub chat_hub: services::chat_hub::ChatHub,
 }
 
 pub fn build_router(state: AppState) -> Router {
@@ -154,6 +155,12 @@ pub fn build_router(state: AppState) -> Router {
             "/properties/{id}/inquiries",
             post(handlers::inquiries::create_inquiry),
         )
+        .route("/chat/rooms", post(handlers::chat::create_room))
+        .route(
+            "/chat/rooms/{id}/messages",
+            post(handlers::chat::send_message),
+        )
+        .route("/chat/ws-ticket", post(handlers::chat::issue_ws_ticket))
         .route("/subscriptions", post(handlers::subscriptions::subscribe))
         .layer(from_fn_with_state(write_limiter, rate_limit_middleware));
 
@@ -164,6 +171,13 @@ pub fn build_router(state: AppState) -> Router {
         .merge(upload_images_route)
         .merge(upload_avatar_route)
         .merge(rate_limited_write_routes)
+        .route("/chat/rooms", get(handlers::chat::list_rooms))
+        .route(
+            "/chat/rooms/{id}/messages",
+            get(handlers::chat::list_messages),
+        )
+        .route("/chat/rooms/{id}/read", post(handlers::chat::mark_read))
+        .route("/chat/ws", get(handlers::chat::ws_handler))
         .route(
             "/users/me",
             get(handlers::users::get_me).put(handlers::users::update_me),
@@ -256,7 +270,8 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/uploads", upload_service);
 
     if state.config.enable_swagger {
-        router = router.merge(SwaggerUi::new("/docs").url("/api/v1/openapi.json", ApiDoc::openapi()));
+        router =
+            router.merge(SwaggerUi::new("/docs").url("/api/v1/openapi.json", ApiDoc::openapi()));
     }
 
     router = router

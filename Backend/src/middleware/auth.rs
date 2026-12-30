@@ -60,8 +60,9 @@ impl FromRequestParts<AppState> for AuthUser {
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
-        let token = extract_bearer_token(parts)
-            .ok_or_else(|| AppError::Unauthorized("Authorization Bearer token required".to_string()))?;
+        let token = extract_bearer_token(parts).ok_or_else(|| {
+            AppError::Unauthorized("Authorization Bearer token required".to_string())
+        })?;
         let claims = verify_access_token(token, &state.config.jwt_secret)?;
         let id = Uuid::parse_str(&claims.sub)
             .map_err(|_| AppError::Unauthorized("Invalid user identifier in token".to_string()))?;

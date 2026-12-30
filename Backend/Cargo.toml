@@ -5,8 +5,9 @@ edition = "2021"
 description = "BF-property v2 REST API built with Axum, SQLx, PostgreSQL, and OpenAPI"
 
 [dependencies]
-axum = { version = "0.8", features = ["multipart", "macros"] }
+axum = { version = "0.8", features = ["multipart", "macros", "ws"] }
 tokio = { version = "1", features = ["full"] }
+futures-util = "0.3"
 sqlx = { version = "0.8", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "migrate"] }
 tower-http = { version = "0.6", features = ["cors", "trace", "fs", "limit", "request-id", "set-header"] }
 serde = { version = "1", features = ["derive"] }
@@ -34,3 +35,4 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 serial_test = "3"
+tokio-tungstenite = "0.26"
