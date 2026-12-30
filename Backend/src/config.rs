@@ -16,6 +16,10 @@ pub struct Config {
     pub public_base_url: String,
     pub seed_demo_data: bool,
     pub rate_limit_per_minute: u64,
+    pub auth_rate_limit_per_minute: u64,
+    pub write_rate_limit_per_minute: u64,
+    pub trust_proxy: bool,
+    pub enable_swagger: bool,
     pub smtp_host: Option<String>,
     pub smtp_port: u16,
     pub smtp_user: Option<String>,
@@ -26,6 +30,7 @@ pub struct Config {
 impl Config {
     pub fn from_env() -> Self {
         let app_env = env::var("APP_ENV").unwrap_or_else(|_| "development".to_string());
+        let is_prod = app_env.eq_ignore_ascii_case("production");
         let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| {
             "postgres://bfproperty:bfproperty@localhost:5432/bfproperty".to_string()
         });
@@ -63,6 +68,20 @@ impl Config {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(120);
+        let auth_rate_limit_per_minute = env::var("AUTH_RATE_LIMIT_PER_MINUTE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(20);
+        let write_rate_limit_per_minute = env::var("WRITE_RATE_LIMIT_PER_MINUTE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(30);
+        let trust_proxy = env::var("TRUST_PROXY")
+            .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(false);
+        let enable_swagger = env::var("ENABLE_SWAGGER")
+            .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
+            .unwrap_or(!is_prod);
         let smtp_host = env::var("SMTP_HOST")
             .ok()
             .map(|s| s.trim().to_string())
@@ -95,12 +114,46 @@ impl Config {
             public_base_url,
             seed_demo_data,
             rate_limit_per_minute,
+            auth_rate_limit_per_minute,
+            write_rate_limit_per_minute,
+            trust_proxy,
+            enable_swagger,
             smtp_host,
             smtp_port,
             smtp_user,
             smtp_pass,
             smtp_from,
         }
+    }
+
+    pub fn validate_security(&self) -> Result<(), String> {
+        if self.app_env.eq_ignore_ascii_case("production") {
+            let secret_lower = self.jwt_secret.to_ascii_lowercase();
+            if self.jwt_secret.len() < 32
+                || secret_lower.contains("dev-only")
+                || secret_lower.contains("insecure")
+                || secret_lower.contains("change-")
+                || secret_lower.contains("secret-key")
+            {
+                return Err(
+                    "Production JWT_SECRET must be at least 32 characters and not a default placeholder"
+                        .to_string(),
+                );
+            }
+            if self.cors_origins.is_empty() || self.cors_origins.iter().any(|o| o.trim() == "*") {
+                return Err(
+                    "Production CORS_ORIGINS must be explicitly configured without wildcards"
+                        .to_string(),
+                );
+            }
+            if self.seed_demo_data {
+                return Err(
+                    "SEED_DEMO_DATA must be false in production to avoid default credentials"
+                        .to_string(),
+                );
+            }
+        }
+        Ok(())
     }
 
     pub fn for_test(database_url: String, upload_dir: PathBuf) -> Self {
@@ -118,11 +171,58 @@ impl Config {
             public_base_url: "http://localhost:8080".to_string(),
             seed_demo_data: false,
             rate_limit_per_minute: 1000,
+            auth_rate_limit_per_minute: 1000,
+            write_rate_limit_per_minute: 1000,
+            trust_proxy: false,
+            enable_swagger: true,
             smtp_host: None,
             smtp_port: 1025,
             smtp_user: None,
             smtp_pass: None,
             smtp_from: "noreply@bf-property.local".to_string(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn prod_config() -> Config {
+        let mut c = Config::for_test("postgres://u:p@db/app".into(), PathBuf::from("./uploads"));
+        c.app_env = "production".into();
+        c.jwt_secret = "9f7a3c2e1b8d4056a7c9e2f4b6d8013579acefdb13579bdf".into();
+        c.cors_origins = vec!["https://app.bf-property.example".into()];
+        c.seed_demo_data = false;
+        c
+    }
+
+    #[test]
+    fn accepts_strong_production_config() {
+        assert!(prod_config().validate_security().is_ok());
+    }
+
+    #[test]
+    fn rejects_weak_or_placeholder_production_jwt_secret() {
+        let mut c = prod_config();
+        c.jwt_secret = "short".into();
+        assert!(c.validate_security().is_err());
+
+        c.jwt_secret = "dev-only-insecure-secret-change-before-production-32chars".into();
+        assert!(c.validate_security().is_err());
+    }
+
+    #[test]
+    fn rejects_wildcard_cors_and_seed_in_production() {
+        let mut c = prod_config();
+        c.cors_origins = vec!["*".into()];
+        assert!(c.validate_security().is_err());
+
+        c.cors_origins = vec![];
+        assert!(c.validate_security().is_err());
+
+        let mut c2 = prod_config();
+        c2.seed_demo_data = true;
+        assert!(c2.validate_security().is_err());
     }
 }

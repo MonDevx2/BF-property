@@ -63,6 +63,19 @@ pub struct AuthResponse {
     pub user: UserProfile,
 }
 
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct VerifyEmailRequest {
+    #[validate(length(min = 1, message = "Verification token is required"))]
+    pub token: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct EmailVerificationResponse {
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verification_token: Option<String>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

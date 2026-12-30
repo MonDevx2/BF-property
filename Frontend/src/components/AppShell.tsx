@@ -1,28 +1,51 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
+  ArrowUp,
+  Bell,
+  Bookmark,
   Building2,
+  GitCompareArrows,
   Heart,
   Home,
   LogOut,
   Menu,
+  MessageSquare,
   Moon,
   PlusCircle,
   RefreshCw,
   Search,
+  ShieldCheck,
   Sun,
   User,
   X,
-  ArrowUp,
 } from 'lucide-react';
-import type { CurrencyCode, ExchangeRates, Locale, ThemeMode, UserProfile } from '@/lib/types';
+import type {
+  CurrencyCode,
+  ExchangeRates,
+  Locale,
+  NotificationsResponse,
+  Property,
+  ThemeMode,
+  UserProfile,
+} from '@/lib/types';
 import { getDictionary, type Dictionary } from '@/lib/i18n';
 import { DEFAULT_EXCHANGE_RATES, formatPrice, formatRatePill } from '@/lib/currency';
 import { apiProxy, authPost } from '@/lib/api-client';
+import { resolveImageUrl } from '@/lib/property-helpers';
 import styles from './AppShell.module.css';
+
+export interface CompareItem {
+  id: string;
+  slug: string;
+  name: string;
+  image: string;
+  price: number;
+  listing_intent?: string;
+}
 
 interface AppContextValue {
   user: UserProfile | null;
@@ -37,6 +60,12 @@ interface AppContextValue {
   formatMoney: (thbAmount: number) => string;
   toast: (message: string, kind?: 'success' | 'error' | 'info') => void;
   setPreference: (patch: { lang?: Locale; currency?: CurrencyCode; theme?: ThemeMode }) => Promise<void>;
+  compareItems: CompareItem[];
+  toggleCompare: (property: Property) => void;
+  removeCompare: (id: string) => void;
+  clearCompare: () => void;
+  unreadNotifications: number;
+  refreshNotificationsCount: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -46,6 +75,8 @@ export function useApp() {
   if (!ctx) throw new Error('useApp must be used inside AppProvider');
   return ctx;
 }
+
+const COMPARE_KEY = 'bf_compare_items';
 
 export function AppShell({
   initialUser,
@@ -78,21 +109,37 @@ export function AppShell({
   const [toasts, setToasts] = useState<Array<{ id: number; message: string; kind: 'success' | 'error' | 'info' }>>([]);
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterState, setNewsletterState] = useState<'idle' | 'loading' | 'done' | 'err'>('idle');
+  const [compareItems, setCompareItems] = useState<CompareItem[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const dict = getDictionary(locale);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!cookieChecked) {
       setCookieChecked(true);
       try {
         if (!localStorage.getItem('bf_cookie_consent')) {
           setShowCookie(true);
         }
+        const savedCompare = localStorage.getItem(COMPARE_KEY);
+        if (savedCompare) {
+          const parsed = JSON.parse(savedCompare) as CompareItem[];
+          if (Array.isArray(parsed)) setCompareItems(parsed.slice(0, 3));
+        }
       } catch {
         // ignore storage errors
       }
     }
   }, [cookieChecked]);
+
+  const persistCompare = (next: CompareItem[]) => {
+    setCompareItems(next);
+    try {
+      localStorage.setItem(COMPARE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
 
   const toast = useCallback((message: string, kind: 'success' | 'error' | 'info' = 'info') => {
     const id = Date.now() + Math.random();
@@ -101,6 +148,76 @@ export function AppShell({
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3400);
   }, []);
+
+  const toggleCompare = useCallback(
+    (property: Property) => {
+      setCompareItems((prev) => {
+        const exists = prev.some((i) => i.id === property.id);
+        let next: CompareItem[];
+        if (exists) {
+          next = prev.filter((i) => i.id !== property.id);
+        } else {
+          if (prev.length >= 3) {
+            toast(dict.compareMaxHint, 'info');
+            return prev;
+          }
+          next = [
+            ...prev,
+            {
+              id: property.id,
+              slug: property.slug,
+              name: property.name,
+              image: resolveImageUrl(
+                property.first_image || property.outside_images?.[0]?.thumbnail || property.outside_images?.[0]?.original
+              ),
+              price: property.price,
+              listing_intent: property.listing_intent,
+            },
+          ];
+        }
+        try {
+          localStorage.setItem(COMPARE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    },
+    [dict.compareMaxHint, toast]
+  );
+
+  const removeCompare = useCallback((id: string) => {
+    setCompareItems((prev) => {
+      const next = prev.filter((i) => i.id !== id);
+      try {
+        localStorage.setItem(COMPARE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const clearCompare = useCallback(() => {
+    persistCompare([]);
+  }, []);
+
+  const refreshNotificationsCount = useCallback(async () => {
+    if (!user) {
+      setUnreadNotifications(0);
+      return;
+    }
+    try {
+      const res = await apiProxy<{ data: NotificationsResponse }>('notifications');
+      if (res?.data) setUnreadNotifications(res.data.unread_count ?? 0);
+    } catch {
+      // silent
+    }
+  }, [user]);
+
+  useEffect(() => {
+    void refreshNotificationsCount();
+  }, [refreshNotificationsCount, pathname]);
 
   const refreshExchangeRates = useCallback(
     async (force = true) => {
@@ -159,6 +276,7 @@ export function AppShell({
   const handleSignOut = async () => {
     await authPost('logout');
     setUser(null);
+    setUnreadNotifications(0);
     setMobileOpen(false);
     router.push('/');
     router.refresh();
@@ -217,6 +335,12 @@ export function AppShell({
         formatMoney,
         toast,
         setPreference,
+        compareItems,
+        toggleCompare,
+        removeCompare,
+        clearCompare,
+        unreadNotifications,
+        refreshNotificationsCount,
       }}
     >
       {announcement.active && announcement.text ? (
@@ -251,6 +375,15 @@ export function AppShell({
               <PlusCircle size={15} />
               <span>{dict.navAddListing}</span>
             </Link>
+            {user?.role === 'admin' ? (
+              <Link
+                href="/admin"
+                className={`${styles.navLink} ${isActive('/admin') ? styles.navActive : ''}`}
+              >
+                <ShieldCheck size={15} />
+                <span>Admin</span>
+              </Link>
+            ) : null}
           </nav>
 
           <div className={styles.controls}>
@@ -305,7 +438,39 @@ export function AppShell({
 
             {user ? (
               <div className={styles.authDesktop}>
-                <Link href="/favorites" className={styles.iconBtn} aria-label={dict.navFavorites}>
+                <Link href="/notifications" className={styles.iconBtn} aria-label={dict.notificationsTitle} title={dict.notificationsTitle} style={{ position: 'relative' }}>
+                  <Bell size={17} />
+                  {unreadNotifications > 0 ? (
+                    <span
+                      style={{
+                        position: 'absolute',
+                        top: 2,
+                        right: 2,
+                        minWidth: 16,
+                        height: 16,
+                        padding: '0 4px',
+                        borderRadius: 999,
+                        background: '#ef4444',
+                        color: '#fff',
+                        fontSize: '0.65rem',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        lineHeight: 1,
+                      }}
+                    >
+                      {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                    </span>
+                  ) : null}
+                </Link>
+                <Link href="/saved-searches" className={styles.iconBtn} aria-label={dict.savedSearchesTitle} title={dict.savedSearchesTitle}>
+                  <Bookmark size={16} />
+                </Link>
+                <Link href="/inquiries" className={styles.iconBtn} aria-label={dict.inquiriesTitle} title={dict.inquiriesTitle}>
+                  <MessageSquare size={16} />
+                </Link>
+                <Link href="/favorites" className={styles.iconBtn} aria-label={dict.navFavorites} title={dict.navFavorites}>
                   <Heart size={17} />
                 </Link>
                 <Link href="/my-properties" className="btn btn-secondary btn-sm">
@@ -363,12 +528,21 @@ export function AppShell({
             </div>
             <Link href="/" onClick={() => setMobileOpen(false)}>{dict.navHome}</Link>
             <Link href="/properties" onClick={() => setMobileOpen(false)}>{dict.navProperties}</Link>
+            <Link href="/compare" onClick={() => setMobileOpen(false)}>{dict.compareTitle} ({compareItems.length})</Link>
             <Link href="/listings/new" onClick={() => setMobileOpen(false)}>{dict.navAddListing}</Link>
             {user ? (
               <>
+                <Link href="/notifications" onClick={() => setMobileOpen(false)}>
+                  {dict.notificationsTitle} {unreadNotifications > 0 ? `(${unreadNotifications})` : ''}
+                </Link>
+                <Link href="/saved-searches" onClick={() => setMobileOpen(false)}>{dict.savedSearchesTitle}</Link>
+                <Link href="/inquiries" onClick={() => setMobileOpen(false)}>{dict.inquiriesTitle}</Link>
                 <Link href="/favorites" onClick={() => setMobileOpen(false)}>{dict.navFavorites}</Link>
                 <Link href="/my-properties" onClick={() => setMobileOpen(false)}>{dict.navMyProperties}</Link>
                 <Link href="/profile" onClick={() => setMobileOpen(false)}>{dict.navProfile}</Link>
+                {user.role === 'admin' ? (
+                  <Link href="/admin" onClick={() => setMobileOpen(false)}>{dict.adminPanel}</Link>
+                ) : null}
                 <button type="button" className="btn btn-secondary btn-sm" onClick={handleSignOut}>
                   {dict.navSignOut}
                 </button>
@@ -384,6 +558,69 @@ export function AppShell({
       </header>
 
       <main className="main-shell">{children}</main>
+
+      {compareItems.length > 0 && pathname !== '/compare' ? (
+        <div
+          role="region"
+          aria-label={dict.compareTitle}
+          style={{
+            position: 'fixed',
+            bottom: '1rem',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 60,
+            background: 'var(--surface)',
+            border: '1px solid var(--primary)',
+            borderRadius: '14px',
+            boxShadow: '0 12px 32px rgba(15,23,42,0.2)',
+            padding: '0.6rem 0.9rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.75rem',
+            flexWrap: 'wrap',
+            maxWidth: '94vw',
+          }}
+        >
+          <GitCompareArrows size={18} color="var(--primary)" />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            {compareItems.map((item) => (
+              <div
+                key={item.id}
+                style={{
+                  position: 'relative',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  background: 'var(--surface-alt)',
+                  padding: '0.2rem 0.45rem 0.2rem 0.2rem',
+                  borderRadius: 8,
+                  fontSize: '0.78rem',
+                }}
+              >
+                <img src={item.image} alt="" style={{ width: 28, height: 24, borderRadius: 5, objectFit: 'cover' }} />
+                <span style={{ maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {item.name}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Remove"
+                  onClick={() => removeCompare(item.id)}
+                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--text-muted)', padding: 0, lineHeight: 1 }}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>({compareItems.length}/3)</span>
+          <Link href="/compare" className="btn btn-primary btn-sm">
+            {dict.compareNow}
+          </Link>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={clearCompare}>
+            {dict.compareClear}
+          </button>
+        </div>
+      ) : null}
 
       <footer className={styles.footer}>
         <div className={`container ${styles.footerGrid}`}>
@@ -401,6 +638,8 @@ export function AppShell({
               <li><Link href="/properties?property_type=1">{dict.typeSingleHouse}</Link></li>
               <li><Link href="/properties?property_type=2">{dict.typeTownhouse}</Link></li>
               <li><Link href="/properties?property_type=3">{dict.typeCondo}</Link></li>
+              <li><Link href="/properties?listing_intent=rent">{dict.intentRent}</Link></li>
+              <li><Link href="/compare">{dict.compareTitle}</Link></li>
               <li><Link href="/terms">{dict.footerTerms}</Link></li>
             </ul>
           </div>

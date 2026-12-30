@@ -1,9 +1,14 @@
 use crate::dto::common::PaginatedResponse;
-use crate::dto::property::{CreatePropertyRequest, MyPropertiesQuery, PropertyListQuery};
+use crate::dto::property::{
+    normalize_listing_intent, CreatePropertyRequest, MyPropertiesQuery, OwnerAnalyticsResponse,
+    PropertyAnalyticsItem, PropertyListQuery,
+};
 use crate::error::{AppError, AppResult};
 use crate::models::property::{ImageItem, PropertyDto, PropertyRow};
+use crate::services::notification_service;
+use crate::utils::mailer::Mailer;
 use crate::utils::slug::generate_unique_slug;
-use crate::utils::upload::remove_local_upload_if_owned;
+use crate::utils::upload::{is_safe_image_url, remove_local_upload_if_owned};
 use serde_json::json;
 use sqlx::{PgPool, Postgres, QueryBuilder};
 use std::path::Path;
@@ -11,7 +16,8 @@ use uuid::Uuid;
 
 const BASE_SELECT: &str = r#"
 SELECT p.id, p.owner_id, p.slug, p.name, p.project_name, p.building, p.property_type,
-       p.status, p.price, p.property_size, p.family_size, p.bedrooms, p.bathrooms,
+       p.listing_intent, p.status, p.price, p.rent_deposit, p.min_lease_months,
+       p.is_verified, p.last_price, p.property_size, p.family_size, p.bedrooms, p.bathrooms,
        p.floors, p.parking_spaces, p.year_built, p.detail, p.latitude, p.longitude,
        p.address, p.landmark, p.sub_district, p.district, p.province, p.zip_code,
        p.furniture, p.central_services, p.nearby_places, p.first_image, p.outside_images,
@@ -21,6 +27,72 @@ SELECT p.id, p.owner_id, p.slug, p.name, p.project_name, p.building, p.property_
 FROM properties p
 JOIN users u ON u.id = p.owner_id
 "#;
+
+pub(crate) fn escape_like_pattern(raw: &str) -> String {
+    let trimmed: String = raw.trim().chars().take(120).collect();
+    let escaped = trimmed
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
+fn validate_property_payload(req: &CreatePropertyRequest) -> AppResult<()> {
+    if let Some(ref first) = req.first_image {
+        if !first.trim().is_empty() && !is_safe_image_url(first) {
+            return Err(AppError::Validation(
+                "Invalid first_image URL".to_string(),
+                None,
+            ));
+        }
+    }
+    for (field, list) in [
+        ("outside_images", req.outside_images.as_deref()),
+        ("inside_images", req.inside_images.as_deref()),
+    ] {
+        if let Some(items) = list {
+            if items.len() > 20 {
+                return Err(AppError::Validation(
+                    format!("{field} must not exceed 20 images"),
+                    None,
+                ));
+            }
+            for item in items {
+                if !is_safe_image_url(&item.original) || !is_safe_image_url(&item.thumbnail) {
+                    return Err(AppError::Validation(
+                        format!("Invalid image URL in {field}"),
+                        None,
+                    ));
+                }
+            }
+        }
+    }
+    if let Some(ref f) = req.furniture {
+        if f.len() > 50 || f.iter().any(|s| s.chars().count() > 120) {
+            return Err(AppError::Validation(
+                "furniture must have at most 50 items (120 chars each)".to_string(),
+                None,
+            ));
+        }
+    }
+    if let Some(ref c) = req.central_services {
+        if c.len() > 50 || c.iter().any(|s| s.chars().count() > 120) {
+            return Err(AppError::Validation(
+                "central_services must have at most 50 items (120 chars each)".to_string(),
+                None,
+            ));
+        }
+    }
+    if let Some(ref n) = req.nearby_places {
+        if n.len() > 30 || n.iter().any(|p| p.name.chars().count() > 120) {
+            return Err(AppError::Validation(
+                "nearby_places must have at most 30 items (120 chars each)".to_string(),
+                None,
+            ));
+        }
+    }
+    Ok(())
+}
 
 fn order_clause(sort: Option<&str>) -> &'static str {
     match sort.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
@@ -37,24 +109,36 @@ fn push_public_filters<'a>(qb: &mut QueryBuilder<'a, Postgres>, query: &'a Prope
     qb.push(" WHERE p.status != 4");
 
     if let Some(q) = query.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let pattern = format!("%{q}%");
+        let pattern = escape_like_pattern(q);
         qb.push(" AND (p.name ILIKE ");
         qb.push_bind(pattern.clone());
-        qb.push(" OR p.province ILIKE ");
+        qb.push(" ESCAPE '\\' OR p.province ILIKE ");
         qb.push_bind(pattern.clone());
-        qb.push(" OR p.district ILIKE ");
+        qb.push(" ESCAPE '\\' OR p.district ILIKE ");
         qb.push_bind(pattern.clone());
-        qb.push(" OR p.sub_district ILIKE ");
+        qb.push(" ESCAPE '\\' OR p.sub_district ILIKE ");
         qb.push_bind(pattern.clone());
-        qb.push(" OR p.project_name ILIKE ");
+        qb.push(" ESCAPE '\\' OR p.project_name ILIKE ");
         qb.push_bind(pattern.clone());
-        qb.push(" OR p.detail ILIKE ");
+        qb.push(" ESCAPE '\\' OR p.detail ILIKE ");
         qb.push_bind(pattern);
-        qb.push(")");
+        qb.push(" ESCAPE '\\')");
     }
     if let Some(pt) = query.property_type.filter(|v| (1..=3).contains(v)) {
         qb.push(" AND p.property_type = ");
         qb.push_bind(pt);
+    }
+    if let Some(intent) = query
+        .listing_intent
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| s == "sale" || s == "rent")
+    {
+        qb.push(" AND p.listing_intent = ");
+        qb.push_bind(intent);
+    }
+    if query.verified_only == Some(true) {
+        qb.push(" AND p.is_verified = TRUE");
     }
     if let Some(prov) = query.province.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         qb.push(" AND p.province = ");
@@ -95,6 +179,22 @@ fn push_public_filters<'a>(qb: &mut QueryBuilder<'a, Postgres>, query: &'a Prope
     if query.has_furniture == Some(true) {
         qb.push(" AND jsonb_array_length(p.furniture) > 0");
     }
+    if let Some(min_lat) = query.min_lat {
+        qb.push(" AND p.latitude >= ");
+        qb.push_bind(min_lat);
+    }
+    if let Some(max_lat) = query.max_lat {
+        qb.push(" AND p.latitude <= ");
+        qb.push_bind(max_lat);
+    }
+    if let Some(min_lng) = query.min_lng {
+        qb.push(" AND p.longitude >= ");
+        qb.push_bind(min_lng);
+    }
+    if let Some(max_lng) = query.max_lng {
+        qb.push(" AND p.longitude <= ");
+        qb.push_bind(max_lng);
+    }
 }
 
 pub async fn list_public(
@@ -102,7 +202,7 @@ pub async fn list_public(
     query: PropertyListQuery,
     viewer_id: Option<Uuid>,
 ) -> AppResult<PaginatedResponse<PropertyDto>> {
-    let page = query.page.unwrap_or(1).max(1);
+    let page = query.page.unwrap_or(1).clamp(1, 1000);
     let limit = query.limit.unwrap_or(12).clamp(1, 50);
     let offset = ((page - 1) as i64) * (limit as i64);
 
@@ -148,7 +248,7 @@ pub async fn list_mine(
     owner_id: Uuid,
     query: MyPropertiesQuery,
 ) -> AppResult<PaginatedResponse<PropertyDto>> {
-    let page = query.page.unwrap_or(1).max(1);
+    let page = query.page.unwrap_or(1).clamp(1, 1000);
     let limit = query.limit.unwrap_or(12).clamp(1, 50);
     let offset = ((page - 1) as i64) * (limit as i64);
 
@@ -160,7 +260,8 @@ pub async fn list_mine(
     }
     if let Some(q) = query.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         count_qb.push(" AND p.name ILIKE ");
-        count_qb.push_bind(format!("%{q}%"));
+        count_qb.push_bind(escape_like_pattern(q));
+        count_qb.push(" ESCAPE '\\'");
     }
     let total: i64 = count_qb.build_query_scalar().fetch_one(pool).await?;
 
@@ -175,7 +276,8 @@ pub async fn list_mine(
     }
     if let Some(q) = query.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         data_qb.push(" AND p.name ILIKE ");
-        data_qb.push_bind(format!("%{q}%"));
+        data_qb.push_bind(escape_like_pattern(q));
+        data_qb.push(" ESCAPE '\\'");
     }
     data_qb.push(order_clause(query.sort.as_deref()));
     data_qb.push(" LIMIT ");
@@ -190,6 +292,86 @@ pub async fn list_mine(
         limit,
         total,
     ))
+}
+
+pub async fn get_owner_analytics(
+    pool: &PgPool,
+    owner_id: Uuid,
+) -> AppResult<OwnerAnalyticsResponse> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        id: Uuid,
+        slug: String,
+        name: String,
+        listing_intent: String,
+        status: i16,
+        is_verified: bool,
+        price: i64,
+        view_count: i64,
+        favorite_count: i64,
+        inquiry_count: i64,
+        pending_appointments: i64,
+    }
+
+    let rows: Vec<Row> = sqlx::query_as(
+        r#"
+        SELECT
+            p.id, p.slug, p.name, p.listing_intent, p.status, p.is_verified,
+            p.price, p.view_count,
+            COALESCE((SELECT COUNT(*) FROM favorites f WHERE f.property_id = p.id), 0) AS favorite_count,
+            COALESCE((SELECT COUNT(*) FROM contact_inquiries ci WHERE ci.property_id = p.id), 0) AS inquiry_count,
+            COALESCE((SELECT COUNT(*) FROM contact_inquiries ci WHERE ci.property_id = p.id AND ci.appointment_status = 'pending' AND ci.preferred_date IS NOT NULL), 0) AS pending_appointments
+        FROM properties p
+        WHERE p.owner_id = $1
+        ORDER BY p.view_count DESC, p.created_at DESC
+        "#,
+    )
+    .bind(owner_id)
+    .fetch_all(pool)
+    .await?;
+
+    let mut total_views = 0i64;
+    let mut total_favorites = 0i64;
+    let mut total_inquiries = 0i64;
+    let mut pending_appointments = 0i64;
+    let mut verified_listings = 0i64;
+    let total_listings = rows.len() as i64;
+
+    let properties = rows
+        .into_iter()
+        .map(|r| {
+            total_views += r.view_count;
+            total_favorites += r.favorite_count;
+            total_inquiries += r.inquiry_count;
+            pending_appointments += r.pending_appointments;
+            if r.is_verified {
+                verified_listings += 1;
+            }
+            PropertyAnalyticsItem {
+                id: r.id,
+                slug: r.slug,
+                name: r.name,
+                listing_intent: r.listing_intent,
+                status: r.status,
+                is_verified: r.is_verified,
+                price: r.price,
+                view_count: r.view_count,
+                favorite_count: r.favorite_count,
+                inquiry_count: r.inquiry_count,
+                pending_appointments: r.pending_appointments,
+            }
+        })
+        .collect();
+
+    Ok(OwnerAnalyticsResponse {
+        total_listings,
+        verified_listings,
+        total_views,
+        total_favorites,
+        total_inquiries,
+        pending_appointments,
+        properties,
+    })
 }
 
 async fn fetch_by_id_raw(
@@ -253,11 +435,15 @@ pub async fn get_by_id_or_slug(
 
 pub async fn create_property(
     pool: &PgPool,
+    mailer: &Mailer,
     owner_id: Uuid,
     owner_email: &str,
     req: CreatePropertyRequest,
 ) -> AppResult<PropertyDto> {
+    validate_property_payload(&req)?;
+
     let slug = generate_unique_slug(&req.name);
+    let intent = normalize_listing_intent(req.listing_intent.as_deref());
     let outside = req.outside_images.unwrap_or_default();
     let inside = req.inside_images.unwrap_or_default();
     let first_image = req
@@ -269,21 +455,25 @@ pub async fn create_property(
         .contact_email
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| owner_email.to_string());
+    let rent_deposit = if intent == "rent" { req.rent_deposit } else { None };
+    let min_lease_months = if intent == "rent" { req.min_lease_months } else { None };
 
     let (id,): (Uuid,) = sqlx::query_as(
         r#"
         INSERT INTO properties (
-            owner_id, slug, name, project_name, building, property_type, status, price,
+            owner_id, slug, name, project_name, building, property_type, listing_intent,
+            status, price, rent_deposit, min_lease_months,
             property_size, family_size, bedrooms, bathrooms, floors, parking_spaces,
             year_built, detail, latitude, longitude, address, landmark, sub_district,
             district, province, zip_code, furniture, central_services, nearby_places,
             first_image, outside_images, inside_images, contact_email
         ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8,
-            $9, $10, $11, $12, $13, $14,
-            $15, $16, $17, $18, $19, $20, $21,
-            $22, $23, $24, $25, $26, $27,
-            $28, $29, $30, $31
+            $1, $2, $3, $4, $5, $6, $7,
+            $8, $9, $10, $11,
+            $12, $13, $14, $15, $16, $17,
+            $18, $19, $20, $21, $22, $23, $24,
+            $25, $26, $27, $28, $29, $30,
+            $31, $32, $33, $34
         )
         RETURNING id
         "#,
@@ -294,8 +484,11 @@ pub async fn create_property(
     .bind(req.project_name.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(req.building.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(req.property_type)
+    .bind(intent)
     .bind(req.status.unwrap_or(1))
     .bind(req.price)
+    .bind(rent_deposit)
+    .bind(min_lease_months)
     .bind(req.property_size)
     .bind(req.family_size.unwrap_or(1))
     .bind(req.bedrooms)
@@ -323,7 +516,13 @@ pub async fn create_property(
     .await?;
 
     let row = fetch_by_id_raw(pool, id, Some(owner_id)).await?;
-    Ok(PropertyDto::from(row))
+    let dto = PropertyDto::from(row);
+
+    if dto.status != 4 {
+        notification_service::notify_matching_saved_searches(pool, mailer, &dto).await;
+    }
+
+    Ok(dto)
 }
 
 async fn ensure_owner(pool: &PgPool, id: Uuid, user_id: Uuid) -> AppResult<PropertyRow> {
@@ -338,11 +537,35 @@ async fn ensure_owner(pool: &PgPool, id: Uuid, user_id: Uuid) -> AppResult<Prope
 
 pub async fn update_property(
     pool: &PgPool,
+    mailer: &Mailer,
     id: Uuid,
     user_id: Uuid,
     req: CreatePropertyRequest,
 ) -> AppResult<PropertyDto> {
+    validate_property_payload(&req)?;
+
     let existing = ensure_owner(pool, id, user_id).await?;
+    let old_price = existing.price;
+    let new_intent = match req.listing_intent.as_deref() {
+        Some(raw) => normalize_listing_intent(Some(raw)).to_string(),
+        None => existing.listing_intent.clone(),
+    };
+    let rent_deposit = if new_intent == "rent" {
+        req.rent_deposit.or(existing.rent_deposit)
+    } else {
+        None
+    };
+    let min_lease_months = if new_intent == "rent" {
+        req.min_lease_months.or(existing.min_lease_months)
+    } else {
+        None
+    };
+    let price_dropped = req.price < old_price;
+    let next_last_price = if price_dropped {
+        Some(old_price)
+    } else {
+        existing.last_price
+    };
 
     let outside = match req.outside_images {
         Some(list) => list,
@@ -367,22 +590,27 @@ pub async fn update_property(
         r#"
         UPDATE properties SET
             name = $1, project_name = $2, building = $3, property_type = $4,
-            status = $5, price = $6, property_size = $7, family_size = $8,
-            bedrooms = $9, bathrooms = $10, floors = $11, parking_spaces = $12,
-            year_built = $13, detail = $14, latitude = $15, longitude = $16,
-            address = $17, landmark = $18, sub_district = $19, district = $20,
-            province = $21, zip_code = $22, furniture = $23, central_services = $24,
-            nearby_places = $25, first_image = $26, outside_images = $27,
-            inside_images = $28, contact_email = $29
-        WHERE id = $30
+            listing_intent = $5, status = $6, price = $7, rent_deposit = $8,
+            min_lease_months = $9, last_price = $10, property_size = $11, family_size = $12,
+            bedrooms = $13, bathrooms = $14, floors = $15, parking_spaces = $16,
+            year_built = $17, detail = $18, latitude = $19, longitude = $20,
+            address = $21, landmark = $22, sub_district = $23, district = $24,
+            province = $25, zip_code = $26, furniture = $27, central_services = $28,
+            nearby_places = $29, first_image = $30, outside_images = $31,
+            inside_images = $32, contact_email = $33
+        WHERE id = $34
         "#,
     )
     .bind(req.name.trim())
     .bind(req.project_name.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(req.building.as_deref().map(str::trim).filter(|s| !s.is_empty()))
     .bind(req.property_type)
+    .bind(&new_intent)
     .bind(req.status.unwrap_or(existing.status))
     .bind(req.price)
+    .bind(rent_deposit)
+    .bind(min_lease_months)
+    .bind(next_last_price)
     .bind(req.property_size)
     .bind(req.family_size.unwrap_or(existing.family_size))
     .bind(req.bedrooms)
@@ -419,7 +647,11 @@ pub async fn update_property(
     .await?;
 
     let updated = fetch_by_id_raw(pool, id, Some(user_id)).await?;
-    Ok(PropertyDto::from(updated))
+    let dto = PropertyDto::from(updated);
+    if price_dropped {
+        notification_service::notify_price_drop(pool, mailer, &dto, old_price).await;
+    }
+    Ok(dto)
 }
 
 pub async fn update_status(
@@ -445,16 +677,60 @@ pub async fn delete_property(
     user_id: Uuid,
 ) -> AppResult<()> {
     let existing = ensure_owner(pool, id, user_id).await?;
+    delete_property_row_and_files(pool, upload_dir, existing).await
+}
+
+pub async fn force_delete_property(pool: &PgPool, upload_dir: &Path, id: Uuid) -> AppResult<()> {
+    let existing = fetch_by_id_raw(pool, id, None).await?;
+    delete_property_row_and_files(pool, upload_dir, existing).await
+}
+
+async fn is_upload_still_referenced(pool: &PgPool, url: &str) -> bool {
+    let referenced: Result<bool, _> = sqlx::query_scalar(
+        r#"
+        SELECT EXISTS(
+            SELECT 1 FROM properties
+            WHERE first_image = $1
+               OR EXISTS (
+                   SELECT 1 FROM jsonb_array_elements(outside_images) elem
+                   WHERE elem->>'original' = $1 OR elem->>'thumbnail' = $1
+               )
+               OR EXISTS (
+                   SELECT 1 FROM jsonb_array_elements(inside_images) elem
+                   WHERE elem->>'original' = $1 OR elem->>'thumbnail' = $1
+               )
+        ) OR EXISTS(
+            SELECT 1 FROM users WHERE photo_url = $1
+        )
+        "#,
+    )
+    .bind(url)
+    .fetch_one(pool)
+    .await;
+    // Fail safe: if DB check errors, keep the file rather than risking cross-user deletion.
+    referenced.unwrap_or(true)
+}
+
+async fn delete_property_row_and_files(
+    pool: &PgPool,
+    upload_dir: &Path,
+    existing: PropertyRow,
+) -> AppResult<()> {
     let outside: Vec<ImageItem> = serde_json::from_value(existing.outside_images).unwrap_or_default();
     let inside: Vec<ImageItem> = serde_json::from_value(existing.inside_images).unwrap_or_default();
 
     sqlx::query("DELETE FROM properties WHERE id = $1")
-        .bind(id)
+        .bind(existing.id)
         .execute(pool)
         .await?;
 
     for img in outside.into_iter().chain(inside) {
-        remove_local_upload_if_owned(upload_dir, &img.original).await;
+        if !is_upload_still_referenced(pool, &img.original).await {
+            remove_local_upload_if_owned(upload_dir, &img.original).await;
+        }
+        if img.thumbnail != img.original && !is_upload_still_referenced(pool, &img.thumbnail).await {
+            remove_local_upload_if_owned(upload_dir, &img.thumbnail).await;
+        }
     }
     Ok(())
 }

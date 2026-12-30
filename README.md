@@ -8,8 +8,10 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![Next.js](https://img.shields.io/badge/Next.js-16.5%20SSR-000000?logo=next.js&logoColor=white)](Frontend/package.json)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1%20Swagger-0d9488?logo=swagger&logoColor=white)](Backend/src/openapi.rs)
-[![Tests](https://img.shields.io/badge/Tests-42%2F42%20Passing-16a34a)](#testing--quality-checks)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](#license)
+[![Tests](https://img.shields.io/badge/Tests-63%2F63%20Passing-16a34a)](#testing--quality-checks)
+[![Security](https://img.shields.io/badge/OWASP%20Pentest-20%2F20%20Fixed-059669)](docs/SECURITY_PENTEST_REPORT.md)
+[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
+[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 100% local-first · Native PostgreSQL Auth (no Firebase / no Facebook Login) · Real-time THB/USD/CNY FX · LINE Seed Sans TH typography · Copyright-free architectural illustrations
 
@@ -31,7 +33,8 @@ User guides and developer technical documentation are intentionally separated:
 | :--- | :--- | :--- |
 | **End Users** (Search, Loan Calculator, 100% Complete Listing Wizard, My Properties) | [docs/USER_MANUAL.md](docs/USER_MANUAL.md) | [docs/BF-property-Web-User-Manual-TH.pdf](docs/BF-property-Web-User-Manual-TH.pdf) |
 | **Developers & DevOps** (Architecture, DB Schema, Auth, Security, FX Service, API Reference) | [docs/TECHNICAL_DOCS.md](docs/TECHNICAL_DOCS.md) | [docs/BF-property-Web-API-Technical-Docs-TH.pdf](docs/BF-property-Web-API-Technical-Docs-TH.pdf) |
-| **Interactive API Docs** | Swagger UI | `http://localhost:8080/docs` (OpenAPI 3.1) |
+| **Security & Pentest Report** (OWASP Top 10 / API Top 10 Audit, 20 Fixes, Live Pentest) | [docs/SECURITY_PENTEST_REPORT.md](docs/SECURITY_PENTEST_REPORT.md) | — |
+| **Interactive API Docs** | Swagger UI | `http://localhost:8080/docs` (OpenAPI 3.1, disabled in prod) |
 
 > Companion mobile application: [`MonDevx2/BF-property-Mobile`](https://github.com/MonDevx2/BF-property-Mobile) (Flutter 3.50 / Dart 3.14).
 
@@ -151,16 +154,23 @@ Copy `.env.example` to `.env`. Key variables (full reference in [docs/TECHNICAL_
 
 ---
 
+## What's New in v2.1
+
+- **Buyer Experience**: Sale / Rent (`listing_intent`) with deposit & lease terms, **Map Split View** with bounding-box area search (`min_lat`/`max_lat`/`min_lng`/`max_lng`), **Property Comparison** (`/compare`, up to 3 listings), **Saved Searches**, and **In-App Notifications** (new match & **Price Drop** alerts with `last_price` tracking).
+- **Conversion, Trust & SEO**: **Viewing Appointments** & **Two-Way Inquiry Messaging** (`/inquiries`), **Owner Analytics Dashboard** (`/my-properties` KPI cards + view chart), **Verified Listings** badge, **Report Listing** abuse queue, **Email Verification**, and dynamic **OpenGraph / Twitter Card / JSON-LD `RealEstateListing` / `sitemap.xml` / `robots.txt`**.
+- **Admin Backoffice & Production**: Full 5-tab `/admin` panel (`AdminUser` RBAC — demo: `admin@bf-property.com` / `Admin123!`), pure-Rust **server-side image resizing (`≤1600px`) & `480px` thumbnail generation** (`image 0.25`), standalone Next.js runner (`scripts/start-standalone.mjs`), and **GitHub Actions CI** (`.github/workflows/ci.yml`).
+
 ## API Overview
 
-Base path: `/api/v1` (interactive spec at `/docs`).
+Base path: `/api/v1` (interactive spec at `/docs` · OpenAPI 2.1.0).
 
-- **Auth**: `POST /auth/{register,login,refresh,logout,forgot-password,reset-password}`, `PUT /auth/change-password`
+- **Auth & Verification**: `POST /auth/{register,login,refresh,logout,forgot-password,reset-password,request-email-verification,verify-email}`, `PUT /auth/change-password`
 - **Users**: `GET/PUT /users/me`, `POST /users/me/avatar`
-- **Properties**: `GET/POST /properties`, `GET /properties/{recommended,mine,{id_or_slug}}`, `PUT/DELETE /properties/{id}`, `PATCH /properties/{id}/status`
-- **Uploads**: `POST /uploads/images?category=outside|inside|avatars` (magic-byte validated JPEG/PNG/WebP, ≤ 5 MB)
-- **Favorites & Inquiries**: `GET /favorites`, `POST/DELETE /favorites/{property_id}`, `GET/POST /properties/{id}/inquiries`
-- **Reference & System**: `GET /reference/{exchange-rates,provinces,options}`, `POST /subscriptions`, `GET /health`, `GET /health/ready`
+- **Properties & Analytics**: `GET/POST /properties` (supports `listing_intent`, `verified_only`, `min_lat/max_lat/min_lng/max_lng`), `GET /properties/{recommended,mine,mine/analytics,{id_or_slug}}`, `PUT/DELETE /properties/{id}`, `PATCH /properties/{id}/status`, `POST /properties/{id}/report`
+- **Uploads**: `POST /uploads/images?category=outside|inside|avatars` (magic-byte validated + resized ≤ 1600px + 480px `_thumb.*`)
+- **Favorites, Alerts & Inquiries**: `GET/POST/DELETE /favorites`, `GET/POST/DELETE /saved-searches`, `GET /notifications`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all`, `GET/POST /properties/{id}/inquiries`, `GET /inquiries/mine`, `GET/POST /inquiries/{id}/replies`, `PATCH /inquiries/{id}/appointment`
+- **Admin (`role=admin`)**: `GET /admin/overview`, `GET /admin/users`, `PATCH /admin/users/{id}/role`, `GET /admin/properties`, `PATCH /admin/properties/{id}/verify`, `DELETE /admin/properties/{id}`, `GET/PATCH /admin/reports`, `PUT /admin/system/settings`
+- **Reference & System**: `GET /reference/{exchange-rates,provinces,options}`, `POST /subscriptions`, `GET /health`, `GET /health/ready`, `GET /api/v1/system/status`
 
 ---
 
@@ -175,14 +185,15 @@ cd Frontend && npm run typecheck && npm test && npm run build
 ```
 
 Latest verified results:
-- **Backend**: `cargo test` **21/21 passed** (19 unit + 2 Postgres integration) · `clippy` **0 errors, 0 warnings**
-- **Frontend**: `tsc --noEmit` **0 errors** · Vitest **21/21 passed** · Next.js build **21 dynamic SSR routes clean**
+- **Backend**: `cargo test` **35/35 passed** (28 unit + 3 Postgres integration + 4 `security_pentest` covering 17 vectors) · `clippy` **0 errors, 0 warnings**
+- **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **28/28 passed** · Next.js standalone build **29 routes clean**
+- **Live Black-Box Pentest (`:8080`, `:3000`, `:8090`)**: **35/35 checks passed** — see [docs/SECURITY_PENTEST_REPORT.md](docs/SECURITY_PENTEST_REPORT.md)
 
 ---
 
 ## Branching & Releases
 
-- `master` — Current BF-property v2 release
+- `master` — Current BF-property v2.1 release
 - `v1-legacy` (tag) — Backup snapshot of legacy React 17 + Firebase version
 - Feature branches: `feat/rust-postgres-api`, `feat/nextjs-ssr-web`, `feat/modernize-v2`
 
@@ -199,4 +210,4 @@ Latest verified results:
 
 ## License
 
-MIT License — see project terms. Third-party font assets carry their own license (`SIL OFL 1.1`).
+MIT License — see [LICENSE](LICENSE). Third-party font assets carry their own license (`SIL OFL 1.1`).

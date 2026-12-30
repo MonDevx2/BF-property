@@ -1,7 +1,7 @@
 use crate::dto::common::{ApiResponse, PaginatedResponse};
 use crate::dto::property::{
-    CreatePropertyRequest, MyPropertiesQuery, PropertyListQuery, RecommendedQuery,
-    UpdatePropertyStatusRequest,
+    CreatePropertyRequest, MyPropertiesQuery, OwnerAnalyticsResponse, PropertyListQuery,
+    RecommendedQuery, UpdatePropertyStatusRequest,
 };
 use crate::error::{AppError, AppResult};
 use crate::middleware::auth::{AuthUser, OptionalAuthUser};
@@ -69,6 +69,21 @@ pub async fn my_properties(
 
 #[utoipa::path(
     get,
+    path = "/api/v1/properties/mine/analytics",
+    tag = "Properties",
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Owner listing analytics", body = ApiResponse<OwnerAnalyticsResponse>))
+)]
+pub async fn owner_analytics(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<ApiResponse<OwnerAnalyticsResponse>>> {
+    let data = property_service::get_owner_analytics(&state.pool, user.id).await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    get,
     path = "/api/v1/properties/{id_or_slug}",
     tag = "Properties",
     params(("id_or_slug" = String, Path, description = "Property UUID or slug")),
@@ -104,7 +119,14 @@ pub async fn create_property(
     Json(req): Json<CreatePropertyRequest>,
 ) -> AppResult<(StatusCode, Json<ApiResponse<PropertyDto>>)> {
     req.validate().map_err(AppError::from_validation_errors)?;
-    let item = property_service::create_property(&state.pool, user.id, &user.email, req).await?;
+    let item = property_service::create_property(
+        &state.pool,
+        &state.mailer,
+        user.id,
+        &user.email,
+        req,
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(ApiResponse::new(item))))
 }
 
@@ -128,7 +150,7 @@ pub async fn update_property(
     Json(req): Json<CreatePropertyRequest>,
 ) -> AppResult<Json<ApiResponse<PropertyDto>>> {
     req.validate().map_err(AppError::from_validation_errors)?;
-    let item = property_service::update_property(&state.pool, id, user.id, req).await?;
+    let item = property_service::update_property(&state.pool, &state.mailer, id, user.id, req).await?;
     Ok(Json(ApiResponse::new(item)))
 }
 

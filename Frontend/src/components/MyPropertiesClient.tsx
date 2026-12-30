@@ -2,13 +2,19 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
-import type { ApiResponse, ContactInquiry, Property } from '@/lib/types';
+import { BarChart3, Eye, Heart, Home, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
+import type { ApiResponse, ContactInquiry, OwnerAnalytics, Property } from '@/lib/types';
 import { useApp } from './AppShell';
 import { PropertyCard } from './PropertyCard';
 import { apiProxy } from '@/lib/api-client';
 
-export function MyPropertiesClient({ initialItems }: { initialItems: Property[] }) {
+export function MyPropertiesClient({
+  initialItems,
+  analytics,
+}: {
+  initialItems: Property[];
+  analytics: OwnerAnalytics | null;
+}) {
   const { dict, toast } = useApp();
   const [items, setItems] = useState(initialItems);
   const [query, setQuery] = useState('');
@@ -25,6 +31,11 @@ export function MyPropertiesClient({ initialItems }: { initialItems: Property[] 
       return true;
     });
   }, [items, query, statusFilter]);
+
+  const maxViews = useMemo(() => {
+    if (!analytics?.properties.length) return 1;
+    return Math.max(1, ...analytics.properties.map((p) => p.view_count));
+  }, [analytics]);
 
   const handleStatusChange = async (id: string, status: number) => {
     try {
@@ -68,6 +79,73 @@ export function MyPropertiesClient({ initialItems }: { initialItems: Property[] 
 
   return (
     <div>
+      {analytics ? (
+        <section className="card" style={{ padding: '1.25rem', marginBottom: '1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <h2 style={{ margin: 0, fontSize: '1.1rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <BarChart3 size={18} color="var(--primary)" /> {dict.analyticsTitle}
+            </h2>
+            <Link href="/inquiries" className="btn btn-secondary btn-sm">
+              <MessageSquare size={14} /> {dict.inquiriesTitle}
+            </Link>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem', marginBottom: analytics.properties.length ? '1rem' : 0 }}>
+            <div className="card" style={{ padding: '0.85rem', background: 'var(--surface-alt)' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <Home size={13} /> {dict.totalListings}
+              </div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{analytics.total_listings}</div>
+            </div>
+            <div className="card" style={{ padding: '0.85rem', background: 'var(--surface-alt)' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <Eye size={13} /> {dict.totalViews}
+              </div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{analytics.total_views.toLocaleString()}</div>
+            </div>
+            <div className="card" style={{ padding: '0.85rem', background: 'var(--surface-alt)' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <Heart size={13} /> {dict.totalFavorites}
+              </div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{analytics.total_favorites}</div>
+            </div>
+            <div className="card" style={{ padding: '0.85rem', background: 'var(--surface-alt)' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <MessageSquare size={13} /> {dict.totalInquiries}
+              </div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>
+                {analytics.total_inquiries}
+                {analytics.pending_appointments > 0 ? (
+                  <span style={{ fontSize: '0.78rem', color: '#d97706', marginLeft: 6 }}>
+                    ({analytics.pending_appointments} {dict.pendingViewings})
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {analytics.properties.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {analytics.properties.slice(0, 6).map((p) => {
+                const pct = Math.max(4, Math.round((p.view_count / maxViews) * 100));
+                return (
+                  <div key={p.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 240px) 1fr auto', alignItems: 'center', gap: '0.75rem', fontSize: '0.84rem' }}>
+                    <Link href={`/properties/${p.slug}`} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }}>
+                      {p.name}
+                    </Link>
+                    <div style={{ height: 10, borderRadius: 999, background: 'var(--surface-alt)', overflow: 'hidden' }}>
+                      <div style={{ width: `${pct}%`, height: '100%', background: 'var(--primary)', borderRadius: 999 }} />
+                    </div>
+                    <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                      {p.view_count} {dict.views} · {p.favorite_count} ♥ · {p.inquiry_count} ✉
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
         <input
           className="input"
@@ -170,12 +248,20 @@ export function MyPropertiesClient({ initialItems }: { initialItems: Property[] 
                     <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
                       {inq.email} · {inq.phone}
                     </div>
+                    {inq.preferred_date ? (
+                      <div style={{ fontSize: '0.8rem', color: 'var(--primary)', marginTop: 2 }}>
+                        {dict.viewingDate}: {inq.preferred_date} {inq.preferred_time || ''} ({inq.appointment_status || 'pending'})
+                      </div>
+                    ) : null}
                     {inq.message ? <p style={{ margin: '0.4rem 0 0', fontSize: '0.9rem' }}>{inq.message}</p> : null}
                   </div>
                 ))}
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem' }}>
+              <Link href="/inquiries" className="btn btn-primary btn-sm">
+                {dict.inquiriesTitle}
+              </Link>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setInquiriesTarget(null)}>
                 {dict.cancel}
               </button>

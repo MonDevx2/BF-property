@@ -1,10 +1,11 @@
 use crate::dto::auth::{
-    AuthResponse, ChangePasswordRequest, ForgotPasswordRequest, LoginRequest, LogoutRequest,
-    RefreshRequest, RegisterRequest, ResetPasswordRequest,
+    AuthResponse, ChangePasswordRequest, EmailVerificationResponse, ForgotPasswordRequest,
+    LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest, ResetPasswordRequest,
+    VerifyEmailRequest,
 };
 use crate::dto::common::{ApiResponse, MessageResponse};
 use crate::error::{AppError, AppResult};
-use crate::middleware::auth::AuthUser;
+use crate::middleware::auth::{AuthUser, OptionalAuthUser};
 use crate::services::auth_service;
 use crate::AppState;
 use axum::extract::State;
@@ -80,11 +81,11 @@ pub async fn refresh(
 )]
 pub async fn logout(
     State(state): State<AppState>,
-    user: AuthUser,
+    OptionalAuthUser(user): OptionalAuthUser,
     body: Option<Json<LogoutRequest>>,
 ) -> AppResult<StatusCode> {
     let refresh_token = body.and_then(|Json(b)| b.refresh_token);
-    auth_service::logout(&state.pool, user.id, refresh_token.as_deref()).await?;
+    auth_service::logout(&state.pool, user.map(|u| u.id), refresh_token.as_deref()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -147,10 +148,63 @@ pub async fn change_password(
     Json(req): Json<ChangePasswordRequest>,
 ) -> AppResult<Json<ApiResponse<MessageResponse>>> {
     req.validate().map_err(AppError::from_validation_errors)?;
-    auth_service::change_password(&state.pool, user.id, &req.current_password, &req.new_password)
-        .await?;
+    auth_service::change_password(
+        &state.pool,
+        user.id,
+        &user.email,
+        &req.current_password,
+        &req.new_password,
+    )
+    .await?;
     Ok(Json(ApiResponse::new(MessageResponse {
         message: "Password updated successfully.".to_string(),
+        reset_token: None,
+    })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/request-email-verification",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Verification email sent", body = ApiResponse<EmailVerificationResponse>))
+)]
+pub async fn request_email_verification(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<ApiResponse<EmailVerificationResponse>>> {
+    let dev_token = auth_service::request_email_verification(
+        &state.pool,
+        &state.config,
+        &state.mailer,
+        user.id,
+        &user.email,
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(EmailVerificationResponse {
+        message: "Verification instructions sent.".to_string(),
+        verification_token: dev_token,
+    })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/verify-email",
+    tag = "Auth",
+    request_body = VerifyEmailRequest,
+    responses(
+        (status = 200, description = "Email verified", body = ApiResponse<MessageResponse>),
+        (status = 400, description = "Invalid or expired verification token")
+    )
+)]
+pub async fn verify_email(
+    State(state): State<AppState>,
+    Json(req): Json<VerifyEmailRequest>,
+) -> AppResult<Json<ApiResponse<MessageResponse>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    auth_service::verify_email(&state.pool, &req.token).await?;
+    Ok(Json(ApiResponse::new(MessageResponse {
+        message: "Email verified successfully.".to_string(),
         reset_token: None,
     })))
 }

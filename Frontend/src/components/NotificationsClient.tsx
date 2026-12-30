@@ -1,0 +1,111 @@
+'use client';
+
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { BadgeCheck, Bell, Bookmark, CheckCheck, MessageSquare, TrendingDown } from 'lucide-react';
+import type { AppNotification, NotificationsResponse } from '@/lib/types';
+import { useApp } from './AppShell';
+import { apiProxy } from '@/lib/api-client';
+import { sanitizeInternalLink } from '@/lib/property-helpers';
+
+function kindIcon(kind: string) {
+  switch (kind) {
+    case 'price_drop':
+      return <TrendingDown size={18} color="#dc2626" />;
+    case 'saved_search_match':
+      return <Bookmark size={18} color="var(--primary)" />;
+    case 'property_verified':
+      return <BadgeCheck size={18} color="#059669" />;
+    case 'new_inquiry':
+    case 'inquiry_reply':
+    case 'appointment_update':
+      return <MessageSquare size={18} color="#0f766e" />;
+    default:
+      return <Bell size={18} color="var(--primary)" />;
+  }
+}
+
+export function NotificationsClient({ initial }: { initial: NotificationsResponse }) {
+  const { dict, refreshNotificationsCount, toast } = useApp();
+  const [items, setItems] = useState<AppNotification[]>(initial.items);
+
+  const markRead = async (id: string) => {
+    try {
+      await apiProxy(`notifications/${id}/read`, { method: 'PATCH' });
+      setItems((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+      await refreshNotificationsCount();
+    } catch {
+      toast(dict.contactError, 'error');
+    }
+  };
+
+  const markAll = async () => {
+    try {
+      await apiProxy('notifications/read-all', { method: 'POST' });
+      setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      await refreshNotificationsCount();
+    } catch {
+      toast(dict.contactError, 'error');
+    }
+  };
+
+  if (items.length === 0) {
+    return <div className="empty-state">{dict.emptyNotifications}</div>;
+  }
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void markAll()}>
+          <CheckCheck size={15} /> {dict.markAllRead}
+        </button>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+        {items.map((n) => (
+          <div
+            key={n.id}
+            className="card"
+            style={{
+              padding: '1rem',
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '0.85rem',
+              borderLeft: n.is_read ? undefined : '4px solid var(--primary)',
+              opacity: n.is_read ? 0.8 : 1,
+            }}
+          >
+            <div style={{ marginTop: 2 }}>{kindIcon(n.kind)}</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontWeight: 700 }}>{n.title}</div>
+              <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: 2 }}>{n.body}</div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', marginTop: 4 }}>
+                {new Date(n.created_at).toLocaleString()}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+              {(() => {
+                const safeLink = sanitizeInternalLink(n.link);
+                return safeLink ? (
+                  <Link
+                    href={safeLink}
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      if (!n.is_read) void markRead(n.id);
+                    }}
+                  >
+                    {dict.exploreListings}
+                  </Link>
+                ) : null;
+              })()}
+              {!n.is_read ? (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => void markRead(n.id)}>
+                  ✓
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

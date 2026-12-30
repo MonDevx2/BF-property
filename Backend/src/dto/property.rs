@@ -14,10 +14,16 @@ pub struct CreatePropertyRequest {
     pub building: Option<String>,
     #[validate(range(min = 1, max = 3, message = "property_type must be 1 (House), 2 (Townhouse), or 3 (Condo)"))]
     pub property_type: i16,
+    #[validate(length(max = 10))]
+    pub listing_intent: Option<String>,
     #[validate(range(min = 1, max = 4, message = "status must be 1..4"))]
     pub status: Option<i16>,
     #[validate(range(min = 0, max = 100_000_000_000i64, message = "price must be non-negative"))]
     pub price: i64,
+    #[validate(range(min = 0, max = 100_000_000_000i64))]
+    pub rent_deposit: Option<i64>,
+    #[validate(range(min = 1, max = 120))]
+    pub min_lease_months: Option<i32>,
     #[validate(range(min = 1.0, max = 1_000_000.0, message = "property_size must be positive"))]
     pub property_size: f64,
     #[validate(range(min = 1, max = 3, message = "family_size must be 1..3"))]
@@ -60,6 +66,13 @@ pub struct CreatePropertyRequest {
     pub contact_email: Option<String>,
 }
 
+pub fn normalize_listing_intent(raw: Option<&str>) -> &'static str {
+    match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+        Some("rent") => "rent",
+        _ => "sale",
+    }
+}
+
 #[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
 pub struct UpdatePropertyStatusRequest {
     #[validate(range(min = 1, max = 4, message = "status must be 1..4"))]
@@ -70,6 +83,8 @@ pub struct UpdatePropertyStatusRequest {
 pub struct PropertyListQuery {
     pub q: Option<String>,
     pub property_type: Option<i16>,
+    pub listing_intent: Option<String>,
+    pub verified_only: Option<bool>,
     pub province: Option<String>,
     pub min_price: Option<i64>,
     pub max_price: Option<i64>,
@@ -80,6 +95,10 @@ pub struct PropertyListQuery {
     pub bathrooms: Option<i32>,
     pub parking_spaces: Option<i32>,
     pub has_furniture: Option<bool>,
+    pub min_lat: Option<f64>,
+    pub max_lat: Option<f64>,
+    pub min_lng: Option<f64>,
+    pub max_lng: Option<f64>,
     pub sort: Option<String>,
     pub page: Option<u32>,
     pub limit: Option<u32>,
@@ -117,6 +136,32 @@ pub struct UploadImagesResponse {
     pub urls: Vec<ImageItem>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct PropertyAnalyticsItem {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub listing_intent: String,
+    pub status: i16,
+    pub is_verified: bool,
+    pub price: i64,
+    pub view_count: i64,
+    pub favorite_count: i64,
+    pub inquiry_count: i64,
+    pub pending_appointments: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct OwnerAnalyticsResponse {
+    pub total_listings: i64,
+    pub verified_listings: i64,
+    pub total_views: i64,
+    pub total_favorites: i64,
+    pub total_inquiries: i64,
+    pub pending_appointments: i64,
+    pub properties: Vec<PropertyAnalyticsItem>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -128,8 +173,11 @@ mod tests {
             project_name: None,
             building: None,
             property_type: 9,
+            listing_intent: Some("sale".into()),
             status: Some(5),
             price: -10,
+            rent_deposit: None,
+            min_lease_months: None,
             property_size: 0.0,
             family_size: Some(4),
             bedrooms: 2,
@@ -166,5 +214,13 @@ mod tests {
         assert!(fields.contains_key("latitude"));
         assert!(fields.contains_key("province"));
         assert!(fields.contains_key("contact_email"));
+    }
+
+    #[test]
+    fn normalizes_listing_intent() {
+        assert_eq!(normalize_listing_intent(Some("rent")), "rent");
+        assert_eq!(normalize_listing_intent(Some("RENT")), "rent");
+        assert_eq!(normalize_listing_intent(Some("sale")), "sale");
+        assert_eq!(normalize_listing_intent(None), "sale");
     }
 }

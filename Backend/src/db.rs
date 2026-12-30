@@ -34,15 +34,129 @@ async fn copy_seed_assets(seed_assets_dir: &Path, upload_dir: &Path) {
     }
 }
 
+struct SeedProp<'a> {
+    slug: &'a str,
+    name: &'a str,
+    project_name: Option<&'a str>,
+    building: Option<&'a str>,
+    property_type: i16,
+    listing_intent: &'a str,
+    status: i16,
+    price: i64,
+    rent_deposit: Option<i64>,
+    min_lease_months: Option<i32>,
+    is_verified: bool,
+    size: f64,
+    family_size: i16,
+    beds: i32,
+    baths: i32,
+    floors: i32,
+    parking: i32,
+    year_built: i32,
+    lat: f64,
+    lng: f64,
+    address: &'a str,
+    landmark: &'a str,
+    sub_district: &'a str,
+    district: &'a str,
+    province: &'a str,
+    zip: &'a str,
+    img: &'a str,
+    views: i64,
+    detail: &'a str,
+}
+
+async fn insert_seed_property(pool: &PgPool, demo_user_id: Uuid, demo_email: &str, p: &SeedProp<'_>) {
+    let images = json!([
+        { "original": p.img, "thumbnail": p.img },
+        { "original": "/uploads/seed/house-1.jpg", "thumbnail": "/uploads/seed/house-1.jpg" }
+    ]);
+    let furniture = json!(["เครื่องปรับอากาศ", "เครื่องทำน้ำอุ่น", "ตู้เย็น", "โซฟา", "เตียง"]);
+    let central = json!(["เจ้าหน้าที่รักษาความปลอดภัย", "สระว่ายน้ำ", "ฟิตเนส"]);
+    let nearby = json!([
+        { "name": p.landmark, "distance_meters": 650 },
+        { "name": "โรงพยาบาลใกล้เคียง", "distance_meters": 2100 }
+    ]);
+
+    let _ = sqlx::query(
+        r#"
+        INSERT INTO properties (
+            owner_id, slug, name, project_name, building, property_type, listing_intent,
+            status, price, rent_deposit, min_lease_months, is_verified,
+            property_size, family_size, bedrooms, bathrooms, floors, parking_spaces,
+            year_built, detail, latitude, longitude, address, landmark, sub_district,
+            district, province, zip_code, furniture, central_services, nearby_places,
+            first_image, outside_images, inside_images, contact_email, view_count
+        ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7,
+            $8, $9, $10, $11, $12,
+            $13, $14, $15, $16, $17, $18,
+            $19, $20, $21, $22, $23, $24, $25,
+            $26, $27, $28, $29, $30, $31,
+            $32, $33, $34, $35, $36
+        )
+        ON CONFLICT (slug) DO NOTHING
+        "#,
+    )
+    .bind(demo_user_id)
+    .bind(p.slug)
+    .bind(p.name)
+    .bind(p.project_name)
+    .bind(p.building)
+    .bind(p.property_type)
+    .bind(p.listing_intent)
+    .bind(p.status)
+    .bind(p.price)
+    .bind(p.rent_deposit)
+    .bind(p.min_lease_months)
+    .bind(p.is_verified)
+    .bind(p.size)
+    .bind(p.family_size)
+    .bind(p.beds)
+    .bind(p.baths)
+    .bind(p.floors)
+    .bind(p.parking)
+    .bind(p.year_built)
+    .bind(p.detail)
+    .bind(p.lat)
+    .bind(p.lng)
+    .bind(p.address)
+    .bind(p.landmark)
+    .bind(p.sub_district)
+    .bind(p.district)
+    .bind(p.province)
+    .bind(p.zip)
+    .bind(furniture)
+    .bind(central)
+    .bind(nearby)
+    .bind(p.img)
+    .bind(images.clone())
+    .bind(images)
+    .bind(demo_email)
+    .bind(p.views)
+    .execute(pool)
+    .await;
+}
+
 pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &Path) {
     copy_seed_assets(seed_assets_dir, upload_dir).await;
 
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM properties")
-        .fetch_one(pool)
-        .await
-        .unwrap_or(0);
-    if count > 0 {
-        return;
+    // Always ensure admin account exists (idempotent)
+    let admin_email = "admin@bf-property.com";
+    if let Ok(admin_hash) = hash_password("Admin123!") {
+        let _ = sqlx::query(
+            r#"
+            INSERT INTO users (email, password_hash, display_name, phone, role, email_verified_at)
+            VALUES ($1, $2, $3, $4, 'admin', NOW())
+            ON CONFLICT (email) DO NOTHING
+            "#,
+        )
+        .bind(admin_email)
+        .bind(admin_hash)
+        .bind("BF System Admin")
+        .bind("02-000-1234")
+        .execute(pool)
+        .await;
     }
 
     let demo_email = "demo@bf-property.com";
@@ -53,7 +167,15 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
     .fetch_optional(pool)
     .await
     {
-        Ok(Some((id,))) => id,
+        Ok(Some((id,))) => {
+            let _ = sqlx::query(
+                "UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1",
+            )
+            .bind(id)
+            .execute(pool)
+            .await;
+            id
+        }
         _ => {
             let hash = match hash_password("Password123!") {
                 Ok(h) => h,
@@ -61,8 +183,8 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
             };
             match sqlx::query_as::<_, (Uuid,)>(
                 r#"
-                INSERT INTO users (email, password_hash, display_name, phone, gender)
-                VALUES ($1, $2, $3, $4, 2)
+                INSERT INTO users (email, password_hash, display_name, phone, gender, email_verified_at)
+                VALUES ($1, $2, $3, $4, 2, NOW())
                 RETURNING id
                 "#,
             )
@@ -82,32 +204,98 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
         }
     };
 
-    struct SeedProp<'a> {
-        slug: &'a str,
-        name: &'a str,
-        project_name: Option<&'a str>,
-        building: Option<&'a str>,
-        property_type: i16,
-        status: i16,
-        price: i64,
-        size: f64,
-        family_size: i16,
-        beds: i32,
-        baths: i32,
-        floors: i32,
-        parking: i32,
-        year_built: i32,
-        lat: f64,
-        lng: f64,
-        address: &'a str,
-        landmark: &'a str,
-        sub_district: &'a str,
-        district: &'a str,
-        province: &'a str,
-        zip: &'a str,
-        img: &'a str,
-        views: i64,
-        detail: &'a str,
+    // Flagship verified backfill for existing seeded DBs
+    let _ = sqlx::query(
+        r#"
+        UPDATE properties SET is_verified = TRUE
+        WHERE slug IN (
+            'grand-residence-sukhumvit',
+            'nimman-horizon-condo',
+            'urban-park-townhome-rama9',
+            'breeze-villa-pattaya-beach'
+        ) AND is_verified = FALSE
+        "#,
+    )
+    .execute(pool)
+    .await;
+
+    let rental_items = vec![
+        SeedProp {
+            slug: "thonglor-sky-loft-for-rent",
+            name: "Thonglor Sky Loft Residence (For Rent)",
+            project_name: Some("Thonglor Sky Loft"),
+            building: Some("Tower S"),
+            property_type: 3,
+            listing_intent: "rent",
+            status: 1,
+            price: 38_000,
+            rent_deposit: Some(76_000),
+            min_lease_months: Some(12),
+            is_verified: true,
+            size: 62.0,
+            family_size: 1,
+            beds: 2,
+            baths: 2,
+            floors: 19,
+            parking: 1,
+            year_built: 2024,
+            lat: 13.7367,
+            lng: 100.5831,
+            address: "120 ซอยสุขุมวิท 55 (ทองหล่อ)",
+            landmark: "ใกล้ BTS ทองหล่อ 400 ม.",
+            sub_district: "คลองตันเหนือ",
+            district: "วัฒนา",
+            province: "กรุงเทพมหานคร",
+            zip: "10110",
+            img: "/uploads/seed/condo.jpg",
+            views: 192,
+            detail: "คอนโดให้เช่าตกแต่งสไตล์ลอฟท์โมเดิร์น เฟอร์นิเจอร์ครบ พร้อมเข้าอยู่ ใจกลางทองหล่อ ใกล้รถไฟฟ้าและคอมมูนิตี้มอลล์",
+        },
+        SeedProp {
+            slug: "chiang-mai-riverside-villa-rent",
+            name: "Chiang Mai Riverside Villa (For Rent)",
+            project_name: None,
+            building: None,
+            property_type: 1,
+            listing_intent: "rent",
+            status: 1,
+            price: 28_000,
+            rent_deposit: Some(56_000),
+            min_lease_months: Some(6),
+            is_verified: true,
+            size: 155.0,
+            family_size: 2,
+            beds: 3,
+            baths: 2,
+            floors: 2,
+            parking: 2,
+            year_built: 2022,
+            lat: 18.7883,
+            lng: 99.0040,
+            address: "78 ถนนเจริญราษฎร์",
+            landmark: "ใกล้แม่น้ำปิงและตลาดวโรรส",
+            sub_district: "วัดเกต",
+            district: "เมืองเชียงใหม่",
+            province: "เชียงใหม่",
+            zip: "50000",
+            img: "/uploads/seed/chiangmai.jpg",
+            views: 164,
+            detail: "บ้านเดี่ยวให้เช่าบรรยากาศร่มรื่นริมแม่น้ำปิง เหมาะสำหรับอยู่อาศัยระยะยาวหรือ Work From Home พร้อมสวนส่วนตัว",
+        },
+    ];
+
+    for p in &rental_items {
+        insert_seed_property(pool, demo_user_id, demo_email, p).await;
+    }
+
+    let existing_sale: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM properties WHERE listing_intent = 'sale'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap_or(0);
+    if existing_sale > 0 {
+        return;
     }
 
     let items = vec![
@@ -117,8 +305,12 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
             project_name: None,
             building: None,
             property_type: 1,
+            listing_intent: "sale",
             status: 1,
             price: 12_500_000,
+            rent_deposit: None,
+            min_lease_months: None,
+            is_verified: true,
             size: 185.0,
             family_size: 2,
             beds: 4,
@@ -144,8 +336,12 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
             project_name: Some("Nimman Horizon"),
             building: Some("Tower A"),
             property_type: 3,
+            listing_intent: "sale",
             status: 1,
             price: 3_450_000,
+            rent_deposit: None,
+            min_lease_months: None,
+            is_verified: true,
             size: 52.0,
             family_size: 1,
             beds: 2,
@@ -171,8 +367,12 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
             project_name: None,
             building: None,
             property_type: 2,
+            listing_intent: "sale",
             status: 1,
             price: 4_290_000,
+            rent_deposit: None,
+            min_lease_months: None,
+            is_verified: true,
             size: 120.0,
             family_size: 1,
             beds: 3,
@@ -198,8 +398,12 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
             project_name: None,
             building: None,
             property_type: 1,
+            listing_intent: "sale",
             status: 2,
             price: 8_900_000,
+            rent_deposit: None,
+            min_lease_months: None,
+            is_verified: true,
             size: 210.0,
             family_size: 3,
             beds: 4,
@@ -225,8 +429,12 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
             project_name: None,
             building: None,
             property_type: 1,
+            listing_intent: "sale",
             status: 1,
             price: 3_150_000,
+            rent_deposit: None,
+            min_lease_months: None,
+            is_verified: false,
             size: 145.0,
             family_size: 2,
             beds: 3,
@@ -252,8 +460,12 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
             project_name: None,
             building: None,
             property_type: 2,
+            listing_intent: "sale",
             status: 1,
             price: 2_390_000,
+            rent_deposit: None,
+            min_lease_months: None,
+            is_verified: false,
             size: 98.0,
             family_size: 1,
             beds: 3,
@@ -279,8 +491,12 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
             project_name: Some("Skyline Riverfront"),
             building: Some("Building B"),
             property_type: 3,
+            listing_intent: "sale",
             status: 1,
             price: 6_800_000,
+            rent_deposit: None,
+            min_lease_months: None,
+            is_verified: false,
             size: 68.0,
             family_size: 1,
             beds: 2,
@@ -306,8 +522,12 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
             project_name: None,
             building: None,
             property_type: 1,
+            listing_intent: "sale",
             status: 1,
             price: 5_900_000,
+            rent_deposit: None,
+            min_lease_months: None,
+            is_verified: false,
             size: 160.0,
             family_size: 2,
             beds: 3,
@@ -329,71 +549,9 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
         },
     ];
 
-    for p in items {
-        let images = json!([
-            { "original": p.img, "thumbnail": p.img },
-            { "original": "/uploads/seed/house-1.jpg", "thumbnail": "/uploads/seed/house-1.jpg" }
-        ]);
-        let furniture = json!(["เครื่องปรับอากาศ", "เครื่องทำน้ำอุ่น", "ตู้เย็น", "โซฟา", "เตียง"]);
-        let central = json!(["เจ้าหน้าที่รักษาความปลอดภัย", "สระว่ายน้ำ", "ฟิตเนส"]);
-        let nearby = json!([
-            { "name": p.landmark, "distance_meters": 650 },
-            { "name": "โรงพยาบาลใกล้เคียง", "distance_meters": 2100 }
-        ]);
-
-        let _ = sqlx::query(
-            r#"
-            INSERT INTO properties (
-                owner_id, slug, name, project_name, building, property_type, status, price,
-                property_size, family_size, bedrooms, bathrooms, floors, parking_spaces,
-                year_built, detail, latitude, longitude, address, landmark, sub_district,
-                district, province, zip_code, furniture, central_services, nearby_places,
-                first_image, outside_images, inside_images, contact_email, view_count
-            ) VALUES (
-                $1, $2, $3, $4, $5, $6, $7, $8,
-                $9, $10, $11, $12, $13, $14,
-                $15, $16, $17, $18, $19, $20, $21,
-                $22, $23, $24, $25, $26, $27,
-                $28, $29, $30, $31, $32
-            )
-            ON CONFLICT (slug) DO NOTHING
-            "#,
-        )
-        .bind(demo_user_id)
-        .bind(p.slug)
-        .bind(p.name)
-        .bind(p.project_name)
-        .bind(p.building)
-        .bind(p.property_type)
-        .bind(p.status)
-        .bind(p.price)
-        .bind(p.size)
-        .bind(p.family_size)
-        .bind(p.beds)
-        .bind(p.baths)
-        .bind(p.floors)
-        .bind(p.parking)
-        .bind(p.year_built)
-        .bind(p.detail)
-        .bind(p.lat)
-        .bind(p.lng)
-        .bind(p.address)
-        .bind(p.landmark)
-        .bind(p.sub_district)
-        .bind(p.district)
-        .bind(p.province)
-        .bind(p.zip)
-        .bind(furniture)
-        .bind(central)
-        .bind(nearby)
-        .bind(p.img)
-        .bind(images.clone())
-        .bind(images)
-        .bind(demo_email)
-        .bind(p.views)
-        .execute(pool)
-        .await;
+    for p in &items {
+        insert_seed_property(pool, demo_user_id, demo_email, p).await;
     }
 
-    tracing::info!("Seeded BF-property demo user and 8 properties");
+    tracing::info!("Seeded BF-property demo user, admin user, and 10 properties");
 }

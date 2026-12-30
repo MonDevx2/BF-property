@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Building2, Home, Layers, LocateFixed, Plus, Trash2, UploadCloud } from 'lucide-react';
-import type { ApiResponse, ImageItem, NearbyPlace, Property } from '@/lib/types';
+import type { ApiResponse, ImageItem, ListingIntent, NearbyPlace, Property } from '@/lib/types';
 import { useApp } from './AppShell';
 import { apiProxy } from '@/lib/api-client';
 import {
@@ -12,7 +12,7 @@ import {
   FURNITURE_OPTIONS,
   THAI_PROVINCES,
 } from '@/lib/provinces';
-import { getPropertyTypeLabel, getSizeUnit, resolveImageUrl } from '@/lib/property-helpers';
+import { getPropertyTypeLabel, getRentSuffix, getSizeUnit, resolveImageUrl } from '@/lib/property-helpers';
 import { formatPrice } from '@/lib/currency';
 
 const LeafletMap = dynamic(() => import('./LeafletMap'), { ssr: false });
@@ -24,10 +24,19 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
 
   const [step, setStep] = useState(isEdit ? 1 : 0);
   const [propertyType, setPropertyType] = useState<1 | 2 | 3>(initialProperty?.property_type ?? 1);
+  const [listingIntent, setListingIntent] = useState<ListingIntent>(
+    initialProperty?.listing_intent === 'rent' ? 'rent' : 'sale'
+  );
   const [name, setName] = useState(initialProperty?.name ?? '');
   const [projectName, setProjectName] = useState(initialProperty?.project_name ?? '');
   const [building, setBuilding] = useState(initialProperty?.building ?? '');
   const [price, setPrice] = useState(initialProperty ? String(initialProperty.price) : '');
+  const [rentDeposit, setRentDeposit] = useState(
+    initialProperty?.rent_deposit != null ? String(initialProperty.rent_deposit) : ''
+  );
+  const [minLeaseMonths, setMinLeaseMonths] = useState(
+    initialProperty?.min_lease_months != null ? String(initialProperty.min_lease_months) : '12'
+  );
   const [propertySize, setPropertySize] = useState(initialProperty ? String(initialProperty.property_size) : '');
   const [familySize, setFamilySize] = useState<1 | 2 | 3>(initialProperty?.family_size ?? 1);
   const [bedrooms, setBedrooms] = useState(String(initialProperty?.bedrooms ?? 2));
@@ -106,8 +115,11 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
         project_name: propertyType === 3 ? projectName.trim() || null : null,
         building: propertyType === 3 ? building.trim() || null : null,
         property_type: propertyType,
+        listing_intent: listingIntent,
         status: initialProperty?.status ?? 1,
         price: Math.round(Number(price)),
+        rent_deposit: listingIntent === 'rent' && rentDeposit ? Math.round(Number(rentDeposit)) : null,
+        min_lease_months: listingIntent === 'rent' && minLeaseMonths ? Number(minLeaseMonths) : null,
         property_size: Number(propertySize),
         family_size: familySize,
         bedrooms: Number(bedrooms) || 0,
@@ -152,6 +164,8 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
 
   const steps = [dict.wizardStep1, dict.wizardStep2, dict.wizardStep3];
   const unit = getSizeUnit(propertyType, locale);
+  const allUploaded = [...outsideImages, ...insideImages];
+  const validNearby = nearbyPlaces.filter((n) => n.name.trim());
 
   return (
     <div style={{ maxWidth: 920, margin: '0 auto' }}>
@@ -171,8 +185,22 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
       {error ? <div className="alert alert-error" style={{ marginBottom: '1rem' }}>{error}</div> : null}
 
       {step === 0 ? (
-        <div className="card" style={{ padding: '1.75rem' }}>
-          <h2 style={{ marginTop: 0 }}>{dict.wizardStep1}</h2>
+        <div className="card" style={{ padding: '1.75rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <h2 style={{ margin: 0 }}>{dict.wizardStep1}</h2>
+
+          <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+            {(['sale', 'rent'] as const).map((it) => (
+              <button
+                key={it}
+                type="button"
+                className={`btn ${listingIntent === it ? 'btn-accent' : 'btn-secondary'}`}
+                onClick={() => setListingIntent(it)}
+              >
+                {it === 'rent' ? dict.intentRent : dict.intentSale}
+              </button>
+            ))}
+          </div>
+
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
             {[
               { type: 1 as const, label: dict.typeSingleHouse, Icon: Home },
@@ -208,11 +236,13 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
 
       {step === 1 ? (
         <div className="card" style={{ padding: '1.75rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-          <h2 style={{ margin: 0 }}>{dict.wizardStep2} ({getPropertyTypeLabel(propertyType, locale)})</h2>
+          <h2 style={{ margin: 0 }}>
+            {dict.wizardStep2} ({getPropertyTypeLabel(propertyType, locale)} · {listingIntent === 'rent' ? dict.intentRent : dict.intentSale})
+          </h2>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.9rem' }}>
             <label className="field" style={{ gridColumn: '1 / -1' }}>
-              <span className="field-label">{dict.searchKeywordPlaceholder} *</span>
+              <span className="field-label">{dict.listingTitle} *</span>
               <input className="input" required value={name} onChange={(e) => setName(e.target.value)} />
             </label>
 
@@ -230,9 +260,23 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
             ) : null}
 
             <label className="field">
-              <span className="field-label">{dict.loanPrice} *</span>
+              <span className="field-label">{listingIntent === 'rent' ? dict.monthlyRent : dict.loanPrice} *</span>
               <input className="input" type="number" min={0} required value={price} onChange={(e) => setPrice(e.target.value)} />
             </label>
+
+            {listingIntent === 'rent' ? (
+              <>
+                <label className="field">
+                  <span className="field-label">{dict.rentDeposit}</span>
+                  <input className="input" type="number" min={0} value={rentDeposit} onChange={(e) => setRentDeposit(e.target.value)} />
+                </label>
+                <label className="field">
+                  <span className="field-label">{dict.minLeaseMonths}</span>
+                  <input className="input" type="number" min={1} max={120} value={minLeaseMonths} onChange={(e) => setMinLeaseMonths(e.target.value)} />
+                </label>
+              </>
+            ) : null}
+
             <label className="field">
               <span className="field-label">{dict.propertySize} ({unit}) *</span>
               <input className="input" type="number" min={1} step="0.1" required value={propertySize} onChange={(e) => setPropertySize(e.target.value)} />
@@ -404,7 +448,7 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
               <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.55rem' }}>
                 {outsideImages.map((img, i) => (
                   <div key={img.original + i} style={{ position: 'relative' }}>
-                    <img src={resolveImageUrl(img.original)} alt="" style={{ width: 78, height: 56, objectFit: 'cover', borderRadius: 6 }} />
+                    <img src={resolveImageUrl(img.thumbnail || img.original)} alt="" style={{ width: 78, height: 56, objectFit: 'cover', borderRadius: 6 }} />
                     <button
                       type="button"
                       onClick={() => setOutsideImages((p) => p.filter((_, idx) => idx !== i))}
@@ -426,7 +470,7 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
               <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.55rem' }}>
                 {insideImages.map((img, i) => (
                   <div key={img.original + i} style={{ position: 'relative' }}>
-                    <img src={resolveImageUrl(img.original)} alt="" style={{ width: 78, height: 56, objectFit: 'cover', borderRadius: 6 }} />
+                    <img src={resolveImageUrl(img.thumbnail || img.original)} alt="" style={{ width: 78, height: 56, objectFit: 'cover', borderRadius: 6 }} />
                     <button
                       type="button"
                       onClick={() => setInsideImages((p) => p.filter((_, idx) => idx !== i))}
@@ -455,14 +499,51 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
       {step === 2 ? (
         <div className="card" style={{ padding: '1.75rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <h2 style={{ margin: 0 }}>{dict.wizardStep3}</h2>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span className="badge badge-ready">
+              {listingIntent === 'rent' ? dict.intentRent : dict.intentSale}
+            </span>
+            <span className="badge badge-type">{getPropertyTypeLabel(propertyType, locale)}</span>
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
             <div><strong>{name || '-'}</strong></div>
-            <div>{getPropertyTypeLabel(propertyType, locale)}</div>
-            <div>{formatPrice(Number(price) || 0, currency, locale, exchangeRates.rates)}</div>
+            <div>
+              {formatPrice(Number(price) || 0, currency, locale, exchangeRates.rates)}
+              {listingIntent === 'rent' ? getRentSuffix(locale) : ''}
+            </div>
             <div>{propertySize} {unit}</div>
             <div>{[district, province].filter(Boolean).join(', ')}</div>
-            <div>{bedrooms} bed · {bathrooms} bath · {parkingSpaces} car</div>
+            <div>{bedrooms} {dict.bedrooms} · {bathrooms} {dict.bathrooms} · {parkingSpaces} {dict.parking}</div>
+            <div>{dict.nearbyCount}: {validNearby.length}</div>
+            {propertyType === 3 && (projectName || building) ? (
+              <div>{dict.projectName}: {[projectName, building].filter(Boolean).join(' / ')}</div>
+            ) : null}
+            {listingIntent === 'rent' && rentDeposit ? (
+              <div>{dict.rentDeposit}: {formatPrice(Number(rentDeposit) || 0, currency, locale, exchangeRates.rates)}</div>
+            ) : null}
+            {listingIntent === 'rent' && minLeaseMonths ? (
+              <div>{dict.minLeaseMonths}: {minLeaseMonths}</div>
+            ) : null}
           </div>
+
+          {allUploaded.length > 0 ? (
+            <div>
+              <h4 style={{ margin: '0.25rem 0 0.5rem' }}>
+                {dict.imagesCount} ({allUploaded.length})
+              </h4>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {allUploaded.map((img, i) => (
+                  <img
+                    key={img.original + i}
+                    src={resolveImageUrl(img.thumbnail || img.original)}
+                    alt=""
+                    style={{ width: 96, height: 68, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <p style={{ color: 'var(--text-muted)', whiteSpace: 'pre-wrap' }}>{detail || '-'}</p>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>
             <button type="button" className="btn btn-secondary" onClick={() => setStep(1)}>

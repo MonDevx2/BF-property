@@ -10,13 +10,16 @@ RUN cargo build --release
 
 FROM debian:bookworm-slim AS runtime
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3 curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libssl3 curl && rm -rf /var/lib/apt/lists/* \
+    && useradd -r -s /usr/sbin/nologin -d /app bfapp
 WORKDIR /app
 
 COPY --from=builder /app/target/release/bf-property-api /app/bf-property-api
 COPY seed_assets /app/seed_assets
 COPY migrations /app/migrations
-RUN mkdir -p /app/uploads
+RUN mkdir -p /app/uploads && chown -R bfapp:bfapp /app
+
+USER bfapp
 
 EXPOSE 8080
 ENV API_HOST=0.0.0.0

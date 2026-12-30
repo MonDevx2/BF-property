@@ -1,5 +1,10 @@
 import { redirect } from 'next/navigation';
-import { fetchCurrentUser, fetchMyProperties, getPreferences } from '@/lib/api-server';
+import {
+  fetchCurrentUser,
+  fetchMyProperties,
+  fetchOwnerAnalytics,
+  getPreferences,
+} from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
 import { MyPropertiesClient } from '@/components/MyPropertiesClient';
 
@@ -8,7 +13,10 @@ export const dynamic = 'force-dynamic';
 export default async function MyPropertiesPage() {
   const [user, { locale }] = await Promise.all([fetchCurrentUser(), getPreferences()]);
   if (!user) redirect('/auth/signin');
-  const results = await fetchMyProperties({ limit: '50' });
+  const [results, analytics] = await Promise.all([
+    fetchMyProperties({ limit: '50' }),
+    fetchOwnerAnalytics(),
+  ]);
   const dict = getDictionary(locale);
 
   return (
@@ -19,7 +27,7 @@ export default async function MyPropertiesPage() {
           {dict.resultsFound} <strong>{results.meta.total}</strong> {dict.resultsUnit}
         </p>
       </div>
-      <MyPropertiesClient initialItems={results.data} />
+      <MyPropertiesClient initialItems={results.data} analytics={analytics} />
     </div>
   );
 }

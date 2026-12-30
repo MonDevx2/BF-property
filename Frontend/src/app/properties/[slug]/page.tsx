@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { fetchPropertyBySlugOrId } from '@/lib/api-server';
+import { resolveImageUrl, safeJsonLd } from '@/lib/property-helpers';
 import { PropertyDetailClient } from '@/components/PropertyDetailClient';
 
 export const dynamic = 'force-dynamic';
@@ -15,9 +16,28 @@ export async function generateMetadata({
   if (!property) {
     return { title: 'Property Not Found | BF-property' };
   }
+  const title = `${property.name} | BF-property`;
+  const description =
+    property.detail?.slice(0, 160) || `${property.name} in ${property.province}`;
+  const image = resolveImageUrl(
+    property.first_image || property.outside_images?.[0]?.original
+  );
+
   return {
-    title: `${property.name} | BF-property`,
-    description: property.detail?.slice(0, 160) || `${property.name} in ${property.province}`,
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: 'website',
+      images: [{ url: image, alt: property.name }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [image],
+    },
   };
 }
 
@@ -31,5 +51,46 @@ export default async function PropertyDetailPage({
   if (!property) {
     notFound();
   }
-  return <PropertyDetailClient property={property} />;
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'RealEstateListing',
+    name: property.name,
+    description: property.detail,
+    image: resolveImageUrl(
+      property.first_image || property.outside_images?.[0]?.original
+    ),
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: property.address,
+      addressLocality: property.district,
+      addressRegion: property.province,
+      postalCode: property.zip_code,
+      addressCountry: 'TH',
+    },
+    geo: {
+      '@type': 'GeoCoordinates',
+      latitude: property.latitude,
+      longitude: property.longitude,
+    },
+    offers: {
+      '@type': 'Offer',
+      price: property.price,
+      priceCurrency: 'THB',
+      businessFunction:
+        property.listing_intent === 'rent'
+          ? 'http://purl.org/goodrelations/v1#LeaseOut'
+          : 'http://purl.org/goodrelations/v1#Sell',
+    },
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
+      />
+      <PropertyDetailClient property={property} />
+    </>
+  );
 }

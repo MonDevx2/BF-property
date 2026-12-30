@@ -1,11 +1,16 @@
 import { cookies } from 'next/headers';
 import type {
+  AdminOverview,
   ApiResponse,
   CurrencyCode,
   ExchangeRates,
   Locale,
+  MyInquiriesResponse,
+  NotificationsResponse,
+  OwnerAnalytics,
   PaginatedResponse,
   Property,
+  SavedSearch,
   SearchFiltersState,
   SystemStatus,
   ThemeMode,
@@ -41,7 +46,7 @@ export async function getAccessToken(): Promise<string | null> {
 
 async function serverFetch<T>(
   path: string,
-  options: { auth?: boolean; revalidate?: number } = {}
+  options: { auth?: boolean } = {}
 ): Promise<T | null> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (options.auth) {
@@ -123,6 +128,37 @@ export async function fetchMyProperties(
       meta: { page: 1, limit: 12, total: 0, total_pages: 0 },
     }
   );
+}
+
+export async function fetchOwnerAnalytics(): Promise<OwnerAnalytics | null> {
+  const res = await serverFetch<ApiResponse<OwnerAnalytics>>('/properties/mine/analytics', {
+    auth: true,
+  });
+  return res?.data ?? null;
+}
+
+export async function fetchMyInquiries(): Promise<MyInquiriesResponse> {
+  const res = await serverFetch<ApiResponse<MyInquiriesResponse>>('/inquiries/mine', {
+    auth: true,
+  });
+  return res?.data ?? { received: [], sent: [] };
+}
+
+export async function fetchSavedSearches(): Promise<SavedSearch[]> {
+  const res = await serverFetch<ApiResponse<SavedSearch[]>>('/saved-searches', { auth: true });
+  return res?.data ?? [];
+}
+
+export async function fetchNotifications(): Promise<NotificationsResponse> {
+  const res = await serverFetch<ApiResponse<NotificationsResponse>>('/notifications', {
+    auth: true,
+  });
+  return res?.data ?? { items: [], unread_count: 0 };
+}
+
+export async function fetchAdminOverview(): Promise<AdminOverview | null> {
+  const res = await serverFetch<ApiResponse<AdminOverview>>('/admin/overview', { auth: true });
+  return res?.data ?? null;
 }
 
 export async function fetchFavorites(

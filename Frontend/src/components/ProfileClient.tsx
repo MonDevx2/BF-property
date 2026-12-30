@@ -3,16 +3,19 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Camera, KeyRound, Pencil } from 'lucide-react';
+import { BadgeCheck, Bell, Bookmark, Camera, KeyRound, MessageSquare, Pencil, ShieldCheck } from 'lucide-react';
 import type { ApiResponse, UserProfile } from '@/lib/types';
 import { useApp } from './AppShell';
-import { apiProxy } from '@/lib/api-client';
+import { apiProxy, authPost } from '@/lib/api-client';
 import { getGenderLabel, resolveImageUrl } from '@/lib/property-helpers';
 
 export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
   const { locale, dict, setUser, toast } = useApp();
   const [profile, setProfile] = useState(initialUser);
   const [uploading, setUploading] = useState(false);
+  const [verifyToken, setVerifyToken] = useState('');
+  const [showVerifyBox, setShowVerifyBox] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
   const handleAvatar = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -35,7 +38,48 @@ export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
     }
   };
 
+  const requestVerification = async () => {
+    setVerifying(true);
+    try {
+      const res = await apiProxy<ApiResponse<{ message: string; verification_token?: string }>>(
+        'auth/request-email-verification',
+        { method: 'POST' }
+      );
+      setShowVerifyBox(true);
+      if (res.data.verification_token) {
+        setVerifyToken(res.data.verification_token);
+      }
+      toast(res.data.message, 'info');
+    } catch {
+      toast(dict.contactError, 'error');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const submitVerification = async () => {
+    if (!verifyToken.trim()) return;
+    setVerifying(true);
+    try {
+      await apiProxy('auth/verify-email', {
+        method: 'POST',
+        body: JSON.stringify({ token: verifyToken.trim() }),
+      });
+      const refreshed = await apiProxy<ApiResponse<UserProfile>>('users/me');
+      setProfile(refreshed.data);
+      setUser(refreshed.data);
+      setShowVerifyBox(false);
+      setVerifyToken('');
+      toast(dict.emailVerified, 'success');
+    } catch {
+      toast(dict.contactError, 'error');
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   const avatar = profile.photo_url ? resolveImageUrl(profile.photo_url) : null;
+  const isVerified = Boolean(profile.email_verified_at);
 
   return (
     <div className="card" style={{ padding: '1.75rem', maxWidth: 680 }}>
@@ -67,15 +111,48 @@ export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
           )}
         </div>
         <div style={{ flex: 1, minWidth: 200 }}>
-          <h2 style={{ margin: 0 }}>{profile.display_name}</h2>
+          <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {profile.display_name}
+            {isVerified ? (
+              <span className="badge" style={{ background: '#059669', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <BadgeCheck size={13} /> {dict.emailVerified}
+              </span>
+            ) : (
+              <span className="badge" style={{ background: '#d97706', color: '#fff' }}>
+                {dict.emailUnverified}
+              </span>
+            )}
+          </h2>
           <p style={{ margin: '0.25rem 0', color: 'var(--text-muted)' }}>{profile.email}</p>
-          <label className="btn btn-secondary btn-sm" style={{ marginTop: '0.45rem', cursor: 'pointer' }}>
-            <Camera size={15} />
-            <span>{uploading ? dict.loading : dict.uploadAvatar}</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleAvatar} />
-          </label>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
+            <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer' }}>
+              <Camera size={15} />
+              <span>{uploading ? dict.loading : dict.uploadAvatar}</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleAvatar} />
+            </label>
+            {!isVerified ? (
+              <button type="button" className="btn btn-accent btn-sm" disabled={verifying} onClick={() => void requestVerification()}>
+                <BadgeCheck size={15} /> {dict.verifyEmailBtn}
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
+
+      {showVerifyBox && !isVerified ? (
+        <div className="card" style={{ padding: '0.9rem', background: 'var(--surface-alt)', marginBottom: '1.25rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <input
+            className="input"
+            style={{ flex: 1, minWidth: 220 }}
+            placeholder={dict.verifyTokenLabel}
+            value={verifyToken}
+            onChange={(e) => setVerifyToken(e.target.value)}
+          />
+          <button type="button" className="btn btn-primary btn-sm" disabled={verifying} onClick={() => void submitVerification()}>
+            {dict.confirmVerifyEmail}
+          </button>
+        </div>
+      ) : null}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
         <div className="card" style={{ padding: '0.9rem', background: 'var(--surface-alt)' }}>
@@ -101,6 +178,24 @@ export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
           <KeyRound size={15} />
           <span>{dict.changePassword}</span>
         </Link>
+        <Link href="/inquiries" className="btn btn-secondary btn-sm">
+          <MessageSquare size={15} />
+          <span>{dict.inquiriesTitle}</span>
+        </Link>
+        <Link href="/saved-searches" className="btn btn-secondary btn-sm">
+          <Bookmark size={15} />
+          <span>{dict.savedSearchesTitle}</span>
+        </Link>
+        <Link href="/notifications" className="btn btn-secondary btn-sm">
+          <Bell size={15} />
+          <span>{dict.notificationsTitle}</span>
+        </Link>
+        {profile.role === 'admin' ? (
+          <Link href="/admin" className="btn btn-accent btn-sm">
+            <ShieldCheck size={15} />
+            <span>{dict.adminPanel}</span>
+          </Link>
+        ) : null}
       </div>
     </div>
   );
@@ -185,7 +280,7 @@ export function EditProfileForm({ initialUser }: { initialUser: UserProfile }) {
 
 export function ChangePasswordForm() {
   const router = useRouter();
-  const { dict, toast } = useApp();
+  const { dict, toast, setUser } = useApp();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -208,8 +303,10 @@ export function ChangePasswordForm() {
           new_password: newPassword,
         }),
       });
+      await authPost('logout').catch(() => undefined);
+      setUser(null);
       toast(dict.saveChanges, 'success');
-      router.push('/profile');
+      router.push('/auth/signin');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to change password');
     } finally {

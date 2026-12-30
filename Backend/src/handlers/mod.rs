@@ -1,9 +1,12 @@
+pub mod admin;
+pub mod alerts;
 pub mod auth;
 pub mod favorites;
 pub mod health;
 pub mod inquiries;
 pub mod properties;
 pub mod reference;
+pub mod reports;
 pub mod subscriptions;
 pub mod uploads;
 pub mod users;

@@ -21,7 +21,7 @@ pub async fn get_profile(pool: &PgPool, user_id: Uuid) -> AppResult<UserProfile>
     let row: UserRow = sqlx::query_as(
         r#"
         SELECT id, email, password_hash, display_name, photo_url, phone, gender, birthday,
-               role, last_sign_in_at, created_at, updated_at
+               role, token_version, email_verified_at, last_sign_in_at, created_at, updated_at
         FROM users WHERE id = $1
         "#,
     )
@@ -58,7 +58,7 @@ pub async fn update_profile(
         SET display_name = $1, phone = $2, gender = $3, birthday = $4
         WHERE id = $5
         RETURNING id, email, password_hash, display_name, photo_url, phone, gender, birthday,
-                  role, last_sign_in_at, created_at, updated_at
+                  role, token_version, email_verified_at, last_sign_in_at, created_at, updated_at
         "#,
     )
     .bind(req.display_name.trim())
@@ -91,7 +91,7 @@ pub async fn update_avatar(
         UPDATE users SET photo_url = $1
         WHERE id = $2
         RETURNING id, email, password_hash, display_name, photo_url, phone, gender, birthday,
-                  role, last_sign_in_at, created_at, updated_at
+                  role, token_version, email_verified_at, last_sign_in_at, created_at, updated_at
         "#,
     )
     .bind(&new_photo_url)

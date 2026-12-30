@@ -1,6 +1,10 @@
+pub mod admin_service;
+pub mod audit_service;
 pub mod auth_service;
 pub mod exchange_rate_service;
 pub mod favorite_service;
 pub mod inquiry_service;
+pub mod notification_service;
 pub mod property_service;
+pub mod report_service;
 pub mod user_service;

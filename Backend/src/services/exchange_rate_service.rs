@@ -58,10 +58,13 @@ impl ExchangeRateService {
     }
 
     pub async fn get_rates(&self, force_refresh: bool) -> ExchangeRatesDto {
-        if !force_refresh {
+        {
             let guard = self.cache.read().await;
             if let Some(cached) = guard.as_ref() {
-                if cached.fetched_at.elapsed() < cached.ttl {
+                let elapsed = cached.fetched_at.elapsed();
+                if (!force_refresh && elapsed < cached.ttl)
+                    || (force_refresh && elapsed < Duration::from_secs(FALLBACK_TTL_SECS))
+                {
                     return cached.dto.clone();
                 }
             }

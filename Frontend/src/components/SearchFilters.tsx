@@ -2,11 +2,12 @@
 
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
+import { BookmarkPlus, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
 import type { SearchFiltersState } from '@/lib/types';
 import { useApp } from './AppShell';
 import { THAI_PROVINCES } from '@/lib/provinces';
 import { buildSearchQuery } from '@/lib/property-helpers';
+import { apiProxy } from '@/lib/api-client';
 import styles from './SearchFilters.module.css';
 
 interface SearchFiltersProps {
@@ -24,14 +25,17 @@ const ADVANCED_KEYS: Array<keyof SearchFiltersState> = [
   'bathrooms',
   'parking_spaces',
   'has_furniture',
+  'verified_only',
 ];
 
 export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFiltersProps) {
   const router = useRouter();
-  const { dict } = useApp();
+  const { user, dict, toast } = useApp();
   const [form, setForm] = useState<SearchFiltersState>({
     q: initialFilters.q ?? '',
     property_type: initialFilters.property_type ?? '',
+    listing_intent: initialFilters.listing_intent ?? '',
+    verified_only: initialFilters.verified_only ?? '',
     province: initialFilters.province ?? '',
     min_price: initialFilters.min_price ?? '',
     max_price: initialFilters.max_price ?? '',
@@ -42,8 +46,17 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
     bathrooms: initialFilters.bathrooms ?? '',
     parking_spaces: initialFilters.parking_spaces ?? '',
     has_furniture: initialFilters.has_furniture ?? '',
+    min_lat: initialFilters.min_lat ?? '',
+    max_lat: initialFilters.max_lat ?? '',
+    min_lng: initialFilters.min_lng ?? '',
+    max_lng: initialFilters.max_lng ?? '',
+    view: initialFilters.view ?? '',
     sort: initialFilters.sort ?? 'newest',
   });
+
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveName, setSaveName] = useState('');
+  const [savingSearch, setSavingSearch] = useState(false);
 
   const initialAdvancedCount = ADVANCED_KEYS.filter((k) => Boolean(initialFilters[k])).length;
   const [showAdvanced, setShowAdvanced] = useState(initialAdvancedCount > 0);
@@ -64,7 +77,8 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
       return;
     }
     const qs = buildSearchQuery(clean);
-    router.push(`/properties${qs ? `?${qs}` : ''}`);
+    const viewSuffix = next.view ? `${qs ? '&' : ''}view=${encodeURIComponent(next.view)}` : '';
+    router.push(`/properties${qs || viewSuffix ? `?${qs}${viewSuffix}` : ''}`);
   };
 
   const apply = (e: React.FormEvent) => {
@@ -76,6 +90,8 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
     const empty: SearchFiltersState = {
       q: '',
       property_type: '',
+      listing_intent: '',
+      verified_only: '',
       province: '',
       min_price: '',
       max_price: '',
@@ -86,10 +102,15 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
       bathrooms: '',
       parking_spaces: '',
       has_furniture: '',
+      min_lat: '',
+      max_lat: '',
+      min_lng: '',
+      max_lng: '',
+      view: form.view,
       sort: 'newest',
     };
     setForm(empty);
-    submitState({ sort: 'newest', page: '1' });
+    submitState({ sort: 'newest', page: '1', view: form.view });
   };
 
   const clearOne = (key: keyof SearchFiltersState) => {
@@ -98,21 +119,54 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
     submitState(next);
   };
 
+  const handleSaveSearch = async () => {
+    if (!user) {
+      router.push('/auth/signin');
+      return;
+    }
+    if (!saveName.trim()) return;
+    setSavingSearch(true);
+    try {
+      const filtersPayload: Record<string, string> = {};
+      Object.entries(form).forEach(([k, v]) => {
+        if (k === 'view' || k === 'page' || k === 'limit' || k === 'sort') return;
+        if (v) filtersPayload[k] = v;
+      });
+      await apiProxy('saved-searches', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: saveName.trim(),
+          filters: filtersPayload,
+          notify_email: true,
+        }),
+      });
+      setSaveName('');
+      setSaveOpen(false);
+      toast(dict.savedSearchesTitle, 'success');
+    } catch {
+      toast(dict.contactError, 'error');
+    } finally {
+      setSavingSearch(false);
+    }
+  };
+
   const activeChips: Array<{ key: keyof SearchFiltersState; label: string }> = [];
+  if (form.listing_intent) {
+    activeChips.push({
+      key: 'listing_intent',
+      label: form.listing_intent === 'rent' ? dict.intentRent : dict.intentSale,
+    });
+  }
+  if (form.verified_only === 'true') activeChips.push({ key: 'verified_only', label: dict.verifiedBadge });
   if (form.q) activeChips.push({ key: 'q', label: `"${form.q}"` });
   if (form.province) activeChips.push({ key: 'province', label: form.province });
   if (form.min_price) activeChips.push({ key: 'min_price', label: `≥ ฿${Number(form.min_price).toLocaleString()}` });
   if (form.max_price) activeChips.push({ key: 'max_price', label: `≤ ฿${Number(form.max_price).toLocaleString()}` });
-  if (form.min_size) activeChips.push({ key: 'min_size', label: `${dict.filterMinSize}: ${form.min_size}` });
-  if (form.max_size) activeChips.push({ key: 'max_size', label: `${dict.filterMaxSize}: ${form.max_size}` });
   if (form.bedrooms) activeChips.push({ key: 'bedrooms', label: `${dict.bedrooms}: ${form.bedrooms}+` });
   if (form.bathrooms) activeChips.push({ key: 'bathrooms', label: `${dict.bathrooms}: ${form.bathrooms}+` });
   if (form.parking_spaces) activeChips.push({ key: 'parking_spaces', label: `${dict.parking}: ${form.parking_spaces}+` });
-  if (form.family_size) {
-    const fam = form.family_size === '1' ? '2-4' : form.family_size === '2' ? '5-8' : '8+';
-    activeChips.push({ key: 'family_size', label: `${dict.filterFamilySize}: ${fam}` });
-  }
   if (form.has_furniture === 'true') activeChips.push({ key: 'has_furniture', label: dict.filterFurnitureOnly });
+  if (form.min_lat || form.max_lat) activeChips.push({ key: 'min_lat', label: dict.viewMap });
 
   const typeOptions = [
     { value: '', label: dict.searchAllTypes },
@@ -137,11 +191,39 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
           ))}
         </div>
 
-        <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>
-          <RotateCcw size={14} />
-          <span>{dict.filterClear}</span>
-        </button>
+        <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => setSaveOpen((v) => !v)}
+          >
+            <BookmarkPlus size={14} />
+            <span>{dict.saveSearch}</span>
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>
+            <RotateCcw size={14} />
+            <span>{dict.filterClear}</span>
+          </button>
+        </div>
       </div>
+
+      {saveOpen ? (
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', padding: '0.6rem', background: 'var(--surface-alt)', borderRadius: 10 }}>
+          <input
+            className="input"
+            style={{ flex: 1, minWidth: 220 }}
+            placeholder={dict.savedSearchNamePlaceholder}
+            value={saveName}
+            onChange={(e) => setSaveName(e.target.value)}
+          />
+          <button type="button" className="btn btn-primary btn-sm" disabled={savingSearch} onClick={() => void handleSaveSearch()}>
+            {savingSearch ? dict.loading : dict.confirm}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSaveOpen(false)}>
+            {dict.cancel}
+          </button>
+        </div>
+      ) : null}
 
       <div className={styles.primaryBar}>
         <div className={styles.searchWrap}>
@@ -155,6 +237,17 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
             onChange={(e) => update('q', e.target.value)}
           />
         </div>
+
+        <select
+          aria-label="Listing intent"
+          className="select"
+          value={form.listing_intent ?? ''}
+          onChange={(e) => update('listing_intent', e.target.value)}
+        >
+          <option value="">{dict.intentAll}</option>
+          <option value="sale">{dict.intentSale}</option>
+          <option value="rent">{dict.intentRent}</option>
+        </select>
 
         <select
           aria-label={dict.searchProvinceLabel}
@@ -204,106 +297,53 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
           <div className={styles.grid}>
             <label className="field">
               <span className="field-label">{dict.filterMinPrice}</span>
-              <input
-                type="number"
-                min={0}
-                className="input"
-                value={form.min_price ?? ''}
-                onChange={(e) => update('min_price', e.target.value)}
-              />
+              <input type="number" min={0} className="input" value={form.min_price ?? ''} onChange={(e) => update('min_price', e.target.value)} />
             </label>
-
             <label className="field">
               <span className="field-label">{dict.filterMaxPrice}</span>
-              <input
-                type="number"
-                min={0}
-                className="input"
-                value={form.max_price ?? ''}
-                onChange={(e) => update('max_price', e.target.value)}
-              />
+              <input type="number" min={0} className="input" value={form.max_price ?? ''} onChange={(e) => update('max_price', e.target.value)} />
             </label>
-
             <label className="field">
               <span className="field-label">{dict.filterMinSize}</span>
-              <input
-                type="number"
-                min={0}
-                className="input"
-                value={form.min_size ?? ''}
-                onChange={(e) => update('min_size', e.target.value)}
-              />
+              <input type="number" min={0} className="input" value={form.min_size ?? ''} onChange={(e) => update('min_size', e.target.value)} />
             </label>
-
             <label className="field">
               <span className="field-label">{dict.filterMaxSize}</span>
-              <input
-                type="number"
-                min={0}
-                className="input"
-                value={form.max_size ?? ''}
-                onChange={(e) => update('max_size', e.target.value)}
-              />
+              <input type="number" min={0} className="input" value={form.max_size ?? ''} onChange={(e) => update('max_size', e.target.value)} />
             </label>
-
             <label className="field">
               <span className="field-label">{dict.filterFamilySize}</span>
-              <select
-                className="select"
-                value={form.family_size ?? ''}
-                onChange={(e) => update('family_size', e.target.value)}
-              >
+              <select className="select" value={form.family_size ?? ''} onChange={(e) => update('family_size', e.target.value)}>
                 <option value="">{dict.searchAnyBedrooms}</option>
                 <option value="1">2-4</option>
                 <option value="2">5-8</option>
                 <option value="3">8+</option>
               </select>
             </label>
-
             <label className="field">
               <span className="field-label">{dict.searchBedroomsLabel}</span>
-              <select
-                className="select"
-                value={form.bedrooms ?? ''}
-                onChange={(e) => update('bedrooms', e.target.value)}
-              >
+              <select className="select" value={form.bedrooms ?? ''} onChange={(e) => update('bedrooms', e.target.value)}>
                 <option value="">{dict.searchAnyBedrooms}</option>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={String(n)}>{n}+</option>
-                ))}
+                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={String(n)}>{n}+</option>)}
               </select>
             </label>
-
             <label className="field">
               <span className="field-label">{dict.filterBathrooms}</span>
-              <select
-                className="select"
-                value={form.bathrooms ?? ''}
-                onChange={(e) => update('bathrooms', e.target.value)}
-              >
+              <select className="select" value={form.bathrooms ?? ''} onChange={(e) => update('bathrooms', e.target.value)}>
                 <option value="">{dict.searchAnyBedrooms}</option>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <option key={n} value={String(n)}>{n}+</option>
-                ))}
+                {[1, 2, 3, 4, 5].map((n) => <option key={n} value={String(n)}>{n}+</option>)}
               </select>
             </label>
-
             <label className="field">
               <span className="field-label">{dict.filterParking}</span>
-              <select
-                className="select"
-                value={form.parking_spaces ?? ''}
-                onChange={(e) => update('parking_spaces', e.target.value)}
-              >
+              <select className="select" value={form.parking_spaces ?? ''} onChange={(e) => update('parking_spaces', e.target.value)}>
                 <option value="">{dict.searchAnyBedrooms}</option>
-                {[1, 2, 3, 4].map((n) => (
-                  <option key={n} value={String(n)}>{n}+</option>
-                ))}
+                {[1, 2, 3, 4].map((n) => <option key={n} value={String(n)}>{n}+</option>)}
               </select>
             </label>
           </div>
 
-          <div className={styles.footer}>
+          <div className={styles.footer} style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
             <label className={styles.checkbox}>
               <input
                 type="checkbox"
@@ -311,6 +351,14 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
                 onChange={(e) => update('has_furniture', e.target.checked ? 'true' : '')}
               />
               <span>{dict.filterFurnitureOnly}</span>
+            </label>
+            <label className={styles.checkbox}>
+              <input
+                type="checkbox"
+                checked={form.verified_only === 'true'}
+                onChange={(e) => update('verified_only', e.target.checked ? 'true' : '')}
+              />
+              <span>{dict.verifiedOnly}</span>
             </label>
           </div>
         </div>
@@ -324,7 +372,15 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
               key={chip.key}
               type="button"
               className={styles.activeChip}
-              onClick={() => clearOne(chip.key)}
+              onClick={() => {
+                if (chip.key === 'min_lat') {
+                  const next = { ...form, min_lat: '', max_lat: '', min_lng: '', max_lng: '' };
+                  setForm(next);
+                  submitState(next);
+                } else {
+                  clearOne(chip.key);
+                }
+              }}
             >
               <span>{chip.label}</span>
               <X size={13} />

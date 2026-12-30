@@ -2,7 +2,7 @@ import { fetchProperties, getPreferences } from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
 import type { SearchFiltersState } from '@/lib/types';
 import { SearchFilters } from '@/components/SearchFilters';
-import { PropertyCard } from '@/components/PropertyCard';
+import { PropertiesExplorerClient } from '@/components/PropertiesExplorerClient';
 import { Pagination } from '@/components/Pagination';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +18,8 @@ export default async function PropertiesPage({
     fetchProperties(filters),
   ]);
   const dict = getDictionary(locale);
+  const initialView =
+    filters.view === 'map' || filters.view === 'split' ? filters.view : 'list';
 
   return (
     <div className="container" style={{ paddingBottom: '2rem' }}>
@@ -30,15 +32,11 @@ export default async function PropertiesPage({
 
       <SearchFilters initialFilters={filters} />
 
-      {results.data.length === 0 ? (
-        <div className="empty-state">{dict.emptyProperties}</div>
-      ) : (
-        <div className="property-grid">
-          {results.data.map((item) => (
-            <PropertyCard key={item.id} property={item} />
-          ))}
-        </div>
-      )}
+      <PropertiesExplorerClient
+        properties={results.data}
+        filters={filters}
+        initialView={initialView}
+      />
 
       <Pagination
         meta={results.meta}

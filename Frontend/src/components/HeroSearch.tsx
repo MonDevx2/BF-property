@@ -20,6 +20,7 @@ const QUICK_PROVINCES = [
 export function HeroSearch() {
   const router = useRouter();
   const { dict, locale, currency, exchangeRates } = useApp();
+  const [intent, setIntent] = useState<'' | 'sale' | 'rent'>('');
   const [propertyType, setPropertyType] = useState('');
   const [province, setProvince] = useState('');
   const [priceRange, setPriceRange] = useState('');
@@ -30,19 +31,20 @@ export function HeroSearch() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const params = new URLSearchParams();
+    if (intent) params.set('listing_intent', intent);
     if (propertyType) params.set('property_type', propertyType);
     if (province) params.set('province', province);
     if (bedrooms) params.set('bedrooms', bedrooms);
-    if (priceRange === '1') {
-      params.set('max_price', '2000000');
-    } else if (priceRange === '2') {
-      params.set('min_price', '2000000');
-      params.set('max_price', '5000000');
-    } else if (priceRange === '3') {
-      params.set('min_price', '5000000');
-      params.set('max_price', '10000000');
-    } else if (priceRange === '4') {
-      params.set('min_price', '10000000');
+    if (intent === 'rent') {
+      if (priceRange === '1') params.set('max_price', '15000');
+      else if (priceRange === '2') { params.set('min_price', '15000'); params.set('max_price', '30000'); }
+      else if (priceRange === '3') { params.set('min_price', '30000'); params.set('max_price', '60000'); }
+      else if (priceRange === '4') params.set('min_price', '60000');
+    } else {
+      if (priceRange === '1') params.set('max_price', '2000000');
+      else if (priceRange === '2') { params.set('min_price', '2000000'); params.set('max_price', '5000000'); }
+      else if (priceRange === '3') { params.set('min_price', '5000000'); params.set('max_price', '10000000'); }
+      else if (priceRange === '4') params.set('min_price', '10000000');
     }
     router.push(`/properties${params.toString() ? `?${params.toString()}` : ''}`);
   };
@@ -56,6 +58,26 @@ export function HeroSearch() {
 
   return (
     <div className={styles.wrap}>
+      <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginBottom: '0.55rem' }}>
+        {([
+          { value: '' as const, label: dict.intentAll },
+          { value: 'sale' as const, label: dict.intentSale },
+          { value: 'rent' as const, label: dict.intentRent },
+        ]).map((opt) => (
+          <button
+            key={opt.value || 'all-intent'}
+            type="button"
+            className={`btn btn-sm ${intent === opt.value ? 'btn-accent' : 'btn-secondary'}`}
+            onClick={() => {
+              setIntent(opt.value);
+              setPriceRange('');
+            }}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </div>
+
       <div className={styles.typeTabs} role="tablist" aria-label={dict.searchTypeLabel}>
         {typeTabs.map((t) => (
           <button
@@ -86,10 +108,21 @@ export function HeroSearch() {
           <span className={styles.label}>{dict.searchPriceLabel}</span>
           <select className="select" value={priceRange} onChange={(e) => setPriceRange(e.target.value)}>
             <option value="">{dict.searchAllPrices}</option>
-            <option value="1">≤ {compact(2_000_000)}</option>
-            <option value="2">{compact(2_000_000)} – {compact(5_000_000)}</option>
-            <option value="3">{compact(5_000_000)} – {compact(10_000_000)}</option>
-            <option value="4">&gt; {compact(10_000_000)}</option>
+            {intent === 'rent' ? (
+              <>
+                <option value="1">≤ {compact(15_000)}</option>
+                <option value="2">{compact(15_000)} – {compact(30_000)}</option>
+                <option value="3">{compact(30_000)} – {compact(60_000)}</option>
+                <option value="4">&gt; {compact(60_000)}</option>
+              </>
+            ) : (
+              <>
+                <option value="1">≤ {compact(2_000_000)}</option>
+                <option value="2">{compact(2_000_000)} – {compact(5_000_000)}</option>
+                <option value="3">{compact(5_000_000)} – {compact(10_000_000)}</option>
+                <option value="4">&gt; {compact(10_000_000)}</option>
+              </>
+            )}
           </select>
         </label>
 

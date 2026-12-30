@@ -85,7 +85,10 @@ impl From<sqlx::Error> for AppError {
                         return AppError::Conflict("Resource already exists".to_string());
                     }
                     if code == "23503" || code == "23514" || code == "22P02" {
-                        return AppError::BadRequest(db_err.message().to_string());
+                        tracing::warn!(code = %code, error = %db_err.message(), "Client input violated database constraint");
+                        return AppError::BadRequest(
+                            "Invalid input or referenced resource".to_string(),
+                        );
                     }
                 }
                 tracing::error!(error = %err, "Database error");

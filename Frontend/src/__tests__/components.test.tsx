@@ -142,4 +142,27 @@ describe('Next.js components', () => {
     expect(screen.getByRole('heading', { name: /Sign In/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Create Account/i })).toBeInTheDocument();
   });
+
+  it('renders Verified badge, Rent suffix, Price Drop, and Compare bar toggle', () => {
+    const rentProp: Property = {
+      ...sampleProperty,
+      listing_intent: 'rent',
+      price: 25_000,
+      last_price: 30_000,
+      is_verified: true,
+    };
+    renderWithShell(<PropertyCard property={rentProp} />);
+    const card = within(screen.getByRole('article'));
+    expect(card.getByText('Verified')).toBeInTheDocument();
+    expect(card.getByText('Price Drop')).toBeInTheDocument();
+    expect(card.getByText('฿25,000/mo')).toBeInTheDocument();
+    fireEvent.click(card.getByRole('button', { name: /Compare/i }));
+    expect(screen.getByRole('region', { name: /Compare Properties/i })).toBeInTheDocument();
+  });
+
+  it('renders viewing date and time slot selectors in ContactOwnerForm', () => {
+    renderWithShell(<ContactOwnerForm propertyId={sampleProperty.id} />);
+    expect(screen.getByLabelText(/Preferred Viewing Date/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Preferred Time Slot/i)).toBeInTheDocument();
+  });
 });

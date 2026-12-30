@@ -21,7 +21,18 @@ async fn setup_app() -> (axum::Router, sqlx::PgPool, PathBuf) {
 
     // Clean tables for deterministic test runs
     sqlx::query(
-        "TRUNCATE TABLE contact_inquiries, favorites, properties, password_reset_tokens, refresh_tokens, subscriptions, users RESTART IDENTITY CASCADE",
+        "TRUNCATE TABLE security_audit_logs, property_reports, inquiry_replies, notifications, saved_searches, email_verification_tokens, contact_inquiries, favorites, properties, password_reset_tokens, refresh_tokens, subscriptions, users RESTART IDENTITY CASCADE",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        r#"
+        INSERT INTO system_settings (key, value) VALUES
+            ('maintenance', 'false'::jsonb),
+            ('announcement', '{"active":false,"text":null}'::jsonb)
+        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+        "#,
     )
     .execute(&pool)
     .await
@@ -171,9 +182,9 @@ async fn full_auth_property_favorite_inquiry_lifecycle() {
     .await;
     assert_eq!(st, StatusCode::OK);
     let owner_token = refreshed["data"]["access_token"].as_str().unwrap().to_string();
-    let owner_refresh_2 = refreshed["data"]["refresh_token"].as_str().unwrap().to_string();
+    let _owner_refresh_2 = refreshed["data"]["refresh_token"].as_str().unwrap().to_string();
 
-    // Old refresh token is revoked
+    // Old refresh token is revoked; replaying it triggers theft-containment and revokes all sessions
     let (st, _) = send_json(
         &app,
         Method::POST,
@@ -183,6 +194,20 @@ async fn full_auth_property_favorite_inquiry_lifecycle() {
     )
     .await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/users/me", Some(&owner_token), None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    // Re-login to continue normal lifecycle
+    let (st, relogin) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/login",
+        None,
+        Some(json!({ "email": "owner@example.com", "password": "Password123!" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let owner_token = relogin["data"]["access_token"].as_str().unwrap().to_string();
 
     // 2. Register second user (buyer)
     let (st, buyer_reg) = send_json(
@@ -218,11 +243,11 @@ async fn full_auth_property_favorite_inquiry_lifecycle() {
     assert_eq!(prof["data"]["display_name"], "Owner Updated");
     assert_eq!(prof["data"]["birthday"], "1995-05-20");
 
-    // 4. Upload PNG image via multipart
-    let png_bytes: &[u8] = &[
-        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
-        0x52,
-    ];
+    // 4. Upload real 4x4 PNG image via multipart
+    let mut png_bytes = Vec::new();
+    image::DynamicImage::ImageRgba8(image::RgbaImage::new(4, 4))
+        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
     let boundary = "----bfpropboundary";
     let mut mp_body = Vec::new();
     mp_body.extend_from_slice(
@@ -231,7 +256,7 @@ async fn full_auth_property_favorite_inquiry_lifecycle() {
         )
         .as_bytes(),
     );
-    mp_body.extend_from_slice(png_bytes);
+    mp_body.extend_from_slice(&png_bytes);
     mp_body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
     let mp_req = Request::builder()
         .method(Method::POST)
@@ -467,6 +492,23 @@ async fn full_auth_property_favorite_inquiry_lifecycle() {
     .await;
     assert_eq!(st, StatusCode::OK);
 
+    // Old token must be revoked immediately after password change
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/users/me", Some(&new_token), None).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+
+    // Re-login with FinalPassword789!
+    let (st, login3) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/login",
+        None,
+        Some(json!({ "email": "owner@example.com", "password": "FinalPassword789!" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let final_token = login3["data"]["access_token"].as_str().unwrap().to_string();
+    let final_refresh = login3["data"]["refresh_token"].as_str().unwrap().to_string();
+
     // 12. Newsletter subscription (idempotent)
     let (st, _) = send_json(
         &app,
@@ -492,7 +534,7 @@ async fn full_auth_property_favorite_inquiry_lifecycle() {
         &app,
         Method::DELETE,
         &format!("/api/v1/properties/{prop_id}"),
-        Some(&new_token),
+        Some(&final_token),
         None,
     )
     .await;
@@ -502,10 +544,341 @@ async fn full_auth_property_favorite_inquiry_lifecycle() {
         &app,
         Method::POST,
         "/api/v1/auth/logout",
-        Some(&new_token),
-        Some(json!({ "refresh_token": owner_refresh_2 })),
+        Some(&final_token),
+        Some(json!({ "refresh_token": final_refresh })),
     )
     .await;
+    assert_eq!(st, StatusCode::NO_CONTENT);
+
+    let _ = tokio::fs::remove_dir_all(&upload_dir).await;
+}
+
+#[tokio::test]
+#[serial]
+async fn v2_1_features_end_to_end() {
+    let (app, pool, upload_dir) = setup_app().await;
+
+    // Register owner, buyer, and promote one admin
+    let (_, owner_reg) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/register",
+        None,
+        Some(json!({ "email": "owner2@example.com", "password": "Password123!", "display_name": "Owner Two" })),
+    )
+    .await;
+    let owner_token = owner_reg["data"]["access_token"].as_str().unwrap().to_string();
+
+    let (_, buyer_reg) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/register",
+        None,
+        Some(json!({ "email": "buyer2@example.com", "password": "Password123!", "display_name": "Buyer Two" })),
+    )
+    .await;
+    let buyer_token = buyer_reg["data"]["access_token"].as_str().unwrap().to_string();
+    let buyer_id = buyer_reg["data"]["user"]["id"].as_str().unwrap().to_string();
+
+    let (_, admin_reg) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/register",
+        None,
+        Some(json!({ "email": "admin@example.com", "password": "Password123!", "display_name": "Admin User" })),
+    )
+    .await;
+    let admin_id = admin_reg["data"]["user"]["id"].as_str().unwrap().to_string();
+    sqlx::query("UPDATE users SET role = 'admin' WHERE id = $1::uuid")
+        .bind(&admin_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (st, admin_login) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/auth/login",
+        None,
+        Some(json!({ "email": "admin@example.com", "password": "Password123!" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let admin_token = admin_login["data"]["access_token"].as_str().unwrap().to_string();
+
+    // 1. Real 2000x1200 PNG upload -> server resizes <=1600 and creates _thumb.png <=480
+    let mut raw_png = Vec::new();
+    image::DynamicImage::ImageRgba8(image::RgbaImage::new(2000, 1200))
+        .write_to(&mut std::io::Cursor::new(&mut raw_png), image::ImageFormat::Png)
+        .unwrap();
+    let boundary = "----bfpropimgboundary";
+    let mut mp_body = Vec::new();
+    mp_body.extend_from_slice(
+        format!("--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"big.png\"\r\nContent-Type: image/png\r\n\r\n").as_bytes(),
+    );
+    mp_body.extend_from_slice(&raw_png);
+    mp_body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    let mp_req = Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/uploads/images?category=outside")
+        .header(header::AUTHORIZATION, format!("Bearer {owner_token}"))
+        .header(header::CONTENT_TYPE, format!("multipart/form-data; boundary={boundary}"))
+        .body(Body::from(mp_body))
+        .unwrap();
+    let mp_res = app.clone().oneshot(mp_req).await.unwrap();
+    assert_eq!(mp_res.status(), StatusCode::CREATED);
+    let mp_json: Value = serde_json::from_slice(&mp_res.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let orig_url = mp_json["data"]["urls"][0]["original"].as_str().unwrap().to_string();
+    let thumb_url = mp_json["data"]["urls"][0]["thumbnail"].as_str().unwrap().to_string();
+    assert_ne!(orig_url, thumb_url);
+    assert!(thumb_url.ends_with("_thumb.png"));
+
+    let orig_file = upload_dir.join(orig_url.trim_start_matches("/uploads/"));
+    let thumb_file = upload_dir.join(thumb_url.trim_start_matches("/uploads/"));
+    let orig_img = image::open(&orig_file).unwrap();
+    let thumb_img = image::open(&thumb_file).unwrap();
+    assert!(orig_img.width() <= 1600 && orig_img.height() <= 1600);
+    assert!(thumb_img.width() <= 480 && thumb_img.height() <= 480);
+
+    // 2. Email verification flow
+    let (st, ev) = send_json(&app, Method::POST, "/api/v1/auth/request-email-verification", Some(&buyer_token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let ev_token = ev["data"]["verification_token"].as_str().unwrap().to_string();
+    let (st, _) = send_json(&app, Method::POST, "/api/v1/auth/verify-email", None, Some(json!({ "token": ev_token }))).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, me) = send_json(&app, Method::GET, "/api/v1/users/me", Some(&buyer_token), None).await;
+    assert!(me["data"]["email_verified_at"].is_string());
+
+    // 3. Buyer creates a saved search matching Bangkok rentals <= 40k
+    let (st, ss) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/saved-searches",
+        Some(&buyer_token),
+        Some(json!({
+            "name": "BKK Condo Rent",
+            "filters": { "listing_intent": "rent", "province": "กรุงเทพมหานคร", "max_price": 40000 },
+            "notify_email": true
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let ss_id = ss["data"]["id"].as_str().unwrap().to_string();
+
+    // 4. Owner creates a Bangkok rental property -> triggers saved search match notification
+    let (st, prop) = send_json(
+        &app,
+        Method::POST,
+        "/api/v1/properties",
+        Some(&owner_token),
+        Some(json!({
+            "name": "Asoke Sky Loft Rent",
+            "property_type": 3,
+            "listing_intent": "rent",
+            "price": 35000,
+            "rent_deposit": 70000,
+            "min_lease_months": 12,
+            "property_size": 50.0,
+            "bedrooms": 2,
+            "bathrooms": 1,
+            "latitude": 13.738,
+            "longitude": 100.561,
+            "province": "กรุงเทพมหานคร",
+            "outside_images": [{ "original": orig_url, "thumbnail": thumb_url }]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(prop["data"]["listing_intent"], "rent");
+    let prop_id = prop["data"]["id"].as_str().unwrap().to_string();
+
+    let (st, notifs) = send_json(&app, Method::GET, "/api/v1/notifications", Some(&buyer_token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(notifs["data"]["unread_count"].as_i64().unwrap() >= 1);
+    assert_eq!(notifs["data"]["items"][0]["kind"], "saved_search_match");
+
+    // 5. Bounding-box & listing_intent filter
+    let (st, bbox_hit) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/properties?listing_intent=rent&min_lat=13.7&max_lat=13.8&min_lng=100.5&max_lng=100.6",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(bbox_hit["meta"]["total"], 1);
+    let (st, bbox_miss) = send_json(
+        &app,
+        Method::GET,
+        "/api/v1/properties?listing_intent=rent&min_lat=18.0&max_lat=19.0",
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(bbox_miss["meta"]["total"], 0);
+
+    // 6. Buyer favorites property, owner lowers price -> price_drop notification & last_price set
+    let (st, _) = send_json(&app, Method::POST, &format!("/api/v1/favorites/{prop_id}"), Some(&buyer_token), None).await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, updated_prop) = send_json(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/properties/{prop_id}"),
+        Some(&owner_token),
+        Some(json!({
+            "name": "Asoke Sky Loft Rent",
+            "property_type": 3,
+            "listing_intent": "rent",
+            "price": 30000,
+            "rent_deposit": 60000,
+            "min_lease_months": 12,
+            "property_size": 50.0,
+            "bedrooms": 2,
+            "bathrooms": 1,
+            "province": "กรุงเทพมหานคร"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(updated_prop["data"]["last_price"], 35000);
+    let (_, notifs2) = send_json(&app, Method::GET, "/api/v1/notifications", Some(&buyer_token), None).await;
+    assert!(notifs2["data"]["items"].as_array().unwrap().iter().any(|n| n["kind"] == "price_drop"));
+
+    let (st, _) = send_json(&app, Method::POST, "/api/v1/notifications/read-all", Some(&buyer_token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, notifs3) = send_json(&app, Method::GET, "/api/v1/notifications", Some(&buyer_token), None).await;
+    assert_eq!(notifs3["data"]["unread_count"], 0);
+
+    // 7. Viewing appointment + two-way inquiry replies + owner analytics
+    let (st, inq) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/properties/{prop_id}/inquiries"),
+        Some(&buyer_token),
+        Some(json!({
+            "name": "Buyer Two",
+            "email": "buyer2@example.com",
+            "phone": "0890001111",
+            "message": "Interested in viewing",
+            "preferred_date": "2027-01-15",
+            "preferred_time": "13:00-15:00"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let inq_id = inq["data"]["id"].as_str().unwrap().to_string();
+
+    let (st, analytics) = send_json(&app, Method::GET, "/api/v1/properties/mine/analytics", Some(&owner_token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(analytics["data"]["total_listings"], 1);
+    assert_eq!(analytics["data"]["total_favorites"], 1);
+    assert_eq!(analytics["data"]["total_inquiries"], 1);
+    assert_eq!(analytics["data"]["pending_appointments"], 1);
+
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/inquiries/{inq_id}/replies"),
+        Some(&owner_token),
+        Some(json!({ "message": "Sure, 13:30 works!" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let (st, replies) = send_json(&app, Method::GET, &format!("/api/v1/inquiries/{inq_id}/replies"), Some(&buyer_token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(replies["data"].as_array().unwrap().len(), 1);
+
+    let (st, appt) = send_json(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/inquiries/{inq_id}/appointment"),
+        Some(&owner_token),
+        Some(json!({ "appointment_status": "confirmed" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(appt["data"]["appointment_status"], "confirmed");
+
+    let (st, inbox) = send_json(&app, Method::GET, "/api/v1/inquiries/mine", Some(&buyer_token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(inbox["data"]["sent"].as_array().unwrap().len(), 1);
+
+    // 8. Report abuse + Admin RBAC (403 for non-admin) + Admin workflows
+    let (st, rep) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/v1/properties/{prop_id}/report"),
+        Some(&buyer_token),
+        Some(json!({ "reason": "wrong_price", "details": "Needs check" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::CREATED);
+    let rep_id = rep["data"]["id"].as_str().unwrap().to_string();
+
+    let (st, _) = send_json(&app, Method::GET, "/api/v1/admin/overview", Some(&buyer_token), None).await;
+    assert_eq!(st, StatusCode::FORBIDDEN);
+
+    let (st, ov) = send_json(&app, Method::GET, "/api/v1/admin/overview", Some(&admin_token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(ov["data"]["open_reports"], 1);
+    assert_eq!(ov["data"]["rent_properties"], 1);
+
+    let (st, ver) = send_json(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/admin/properties/{prop_id}/verify"),
+        Some(&admin_token),
+        Some(json!({ "is_verified": true })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(ver["data"]["is_verified"], true);
+
+    let (st, ver_list) = send_json(&app, Method::GET, "/api/v1/properties?verified_only=true", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(ver_list["meta"]["total"], 1);
+
+    let (st, rep_upd) = send_json(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/admin/reports/{rep_id}"),
+        Some(&admin_token),
+        Some(json!({ "status": "resolved", "admin_note": "Checked" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(rep_upd["data"]["status"], "resolved");
+
+    let (st, _) = send_json(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/admin/users/{buyer_id}/role"),
+        Some(&admin_token),
+        Some(json!({ "role": "admin" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (st, sys) = send_json(
+        &app,
+        Method::PUT,
+        "/api/v1/admin/system/settings",
+        Some(&admin_token),
+        Some(json!({ "maintenance": true, "announcement_active": true, "announcement_text": "Scheduled update" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(sys["data"]["maintenance"], true);
+
+    let (st, status_pub) = send_json(&app, Method::GET, "/api/v1/system/status", None, None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(status_pub["data"]["announcement"]["text"], "Scheduled update");
+
+    // Cleanup saved search & admin force delete
+    let (st, _) = send_json(&app, Method::DELETE, &format!("/api/v1/saved-searches/{ss_id}"), Some(&buyer_token), None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (st, _) = send_json(&app, Method::DELETE, &format!("/api/v1/admin/properties/{prop_id}"), Some(&admin_token), None).await;
     assert_eq!(st, StatusCode::NO_CONTENT);
 
     let _ = tokio::fs::remove_dir_all(&upload_dir).await;

@@ -1,22 +1,80 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { API_INTERNAL_BASE, setAuthCookies, tryRefreshToken } from '@/lib/bff-helpers';
+import {
+  setAuthCookies,
+  tryRefreshToken,
+  validateProxyPath,
+  verifyCsrfOrigin,
+} from '@/lib/bff-helpers';
+
+const MAX_UPLOAD_BODY = 26 * 1024 * 1024;
+const MAX_JSON_BODY = 2 * 1024 * 1024;
+
+function isUploadPath(segments: string[]): boolean {
+  return (
+    segments[0] === 'uploads' ||
+    (segments[0] === 'users' && segments[1] === 'me' && segments[2] === 'avatar')
+  );
+}
 
 async function forward(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
+  if (!verifyCsrfOrigin(req)) {
+    return NextResponse.json(
+      { error: { code: 'CSRF_FORBIDDEN', message: 'Cross-site request blocked' } },
+      { status: 403 }
+    );
+  }
+
   const { path } = await context.params;
+  const baseTarget = validateProxyPath(path);
+  if (!baseTarget) {
+    return NextResponse.json(
+      { error: { code: 'INVALID_PATH', message: 'Invalid API proxy path' } },
+      { status: 400 }
+    );
+  }
+
   const search = req.nextUrl.search || '';
-  const targetUrl = `${API_INTERNAL_BASE}/${path.join('/')}${search}`;
+  const targetUrl = `${baseTarget}${search}`;
   const method = req.method;
   const hasBody = !['GET', 'HEAD', 'DELETE'].includes(method);
-  const contentType = req.headers.get('content-type') || '';
+  const contentType = (req.headers.get('content-type') || '').toLowerCase();
+  const uploadRoute = isUploadPath(path);
+  const maxBytes = uploadRoute ? MAX_UPLOAD_BODY : MAX_JSON_BODY;
+
+  const contentLength = Number(req.headers.get('content-length') || '0');
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    return NextResponse.json(
+      { error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds allowed size' } },
+      { status: 413 }
+    );
+  }
 
   let rawBody: ArrayBuffer | undefined;
   if (hasBody) {
     rawBody = await req.arrayBuffer();
+    if (rawBody.byteLength > maxBytes) {
+      return NextResponse.json(
+        { error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds allowed size' } },
+        { status: 413 }
+      );
+    }
+    if (rawBody.byteLength > 0) {
+      const validType = uploadRoute
+        ? contentType.startsWith('multipart/form-data') || contentType.startsWith('application/json')
+        : contentType.startsWith('application/json');
+      if (!validType) {
+        return NextResponse.json(
+          { error: { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Unsupported Content-Type' } },
+          { status: 415 }
+        );
+      }
+    }
   }
 
   const buildHeaders = (token?: string) => {
     const h = new Headers();
-    if (contentType) h.set('content-type', contentType);
+    const rawCt = req.headers.get('content-type');
+    if (rawCt && hasBody) h.set('content-type', rawCt);
     if (token) h.set('authorization', `Bearer ${token}`);
     h.set('accept', 'application/json');
     return h;
@@ -49,10 +107,12 @@ async function forward(req: NextRequest, context: { params: Promise<{ path: stri
     status: r.status,
     headers: {
       'content-type': r.headers.get('content-type') || 'application/json',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
     },
   });
   if (refreshed) {
-    setAuthCookies(res, refreshed.access_token, refreshed.refresh_token, refreshed.expires_in);
+    setAuthCookies(res, refreshed.access_token, refreshed.refresh_token, refreshed.expires_in, req);
   }
   return res;
 }

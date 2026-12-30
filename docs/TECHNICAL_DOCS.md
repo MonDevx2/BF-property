@@ -228,3 +228,42 @@ npm run build
 - **`v1-legacy` (tag)**: Snapshot สำรองโค้ดเดิม React 17 + Firebase
 - **Feature branches**: `feat/rust-postgres-api`, `feat/nextjs-ssr-web`, `feat/modernize-v2`
 - **Asset Policy**: ภาพใน `Backend/seed_assets/` และ `Frontend/public/images/{hero,types,provinces}/` เป็นภาพประกอบเวกเตอร์ไร้ลิขสิทธิ์ 100% (`Backend/uploads/` ถูก gitignore และ sync อัตโนมัติจาก `seed_assets/` ตอน API เริ่มทำงาน)
+
+
+---
+
+## 11. รายละเอียดทางเทคนิคเพิ่มเติมในเวอร์ชัน v2.1
+
+### 11.1 Database Migration (`20260102000002_v2_1_features.sql`)
+- ขยายตาราง `users`: เพิ่ม `email_verified_at TIMESTAMPTZ`
+- ขยายตาราง `properties`: เพิ่ม `listing_intent` (`'sale' | 'rent'`), `rent_deposit`, `min_lease_months`, `is_verified`, `last_price` + index `idx_properties_listing_intent`, `idx_properties_lat_lng`, `idx_properties_verified`
+- ขยายตาราง `contact_inquiries`: เพิ่ม `sender_user_id`, `preferred_date`, `preferred_time`, `appointment_status`
+- เพิ่ม 5 ตารางใหม่: `email_verification_tokens`, `saved_searches`, `notifications`, `inquiry_replies`, `property_reports` (พร้อม trigger `trg_property_reports_updated_at`)
+
+### 11.2 Rust Image Optimization Pipeline (`image 0.25`)
+- ไฟล์ `Backend/src/utils/upload.rs` ใช้ pure-Rust `image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }`
+- ปรับขนาดภาพต้นฉบับอัตโนมัติไม่เกิน `1600px` (Lanczos3), แปลง JPEG/WebP เป็น JPEG quality 85 (คง PNG เมื่อต้นฉบับเป็น PNG) และสร้างภาพย่อจริง **`*_thumb.<ext>`** ขนาดไม่เกิน `480px` พร้อมลบทั้งไฟล์หลักและ thumbnail เมื่อลบประกาศ
+
+### 11.3 RBAC, Alerts, SEO & Standalone Web Runner
+- **Admin RBAC**: `AdminUser` extractor ใน `Backend/src/middleware/auth.rs` ตรวจ `role == "admin"` (คืน `403 FORBIDDEN` สำหรับผู้ใช้ทั่วไป)
+- **Automated Alerts**: Price-drop detection (`PUT /properties/{id}`) และ Saved Search matching (`POST /properties`) สร้าง notification ใน DB และส่งอีเมลผ่าน `Mailer` (`lettre`)
+- **SEO**: `Frontend/src/app/properties/[slug]/page.tsx` เพิ่ม dynamic `generateMetadata` (OpenGraph + Twitter Card `summary_large_image`) และ `schema.org` `RealEstateListing` JSON-LD พร้อม `sitemap.ts` และ `robots.ts`
+- **Next.js Standalone Runner**: `Frontend/scripts/start-standalone.mjs` sync โฟลเดอร์ `public/` และ `.next/static/` เข้า `.next/standalone/` ก่อนรัน `node .next/standalone/server.js` เพื่อให้ `npm run start` ทำงานได้ไร้ warning กับ `output: 'standalone'`
+- **CI Workflow**: `.github/workflows/ci.yml` รัน Postgres 17 service + `cargo clippy --all-targets -- -D warnings` + `cargo test` + `npm run typecheck` + `npm test` + `npm run build`
+- **ผลทดสอบล่าสุด v2.1**: Backend `cargo test` **35/35 passed** (28 unit + 3 Postgres integration + 4 `security_pentest`), `clippy -D warnings` **0 warnings**; Frontend `npm audit` **0 vulnerabilities**, `npm test` **28/28 passed**, `npm run build` **29 routes clean**.
+
+---
+
+## 12. Security Hardening & Penetration Testing (OWASP Top 10 / API Top 10)
+
+รายงานฉบับเต็ม: [`docs/SECURITY_PENTEST_REPORT.md`](SECURITY_PENTEST_REPORT.md) (**20/20 ช่องโหว่แก้ไขและตรวจสอบแล้ว — Critical 6, High 8, Medium 6**)
+
+- **Migration (`20260103000003_security_hardening.sql`)**: เพิ่ม `users.token_version`, `failed_login_attempts`, `locked_until` และตาราง `security_audit_logs` พร้อม endpoint `GET /api/v1/admin/audit-logs`
+- **Auth & Session Security**: บังคับ `HS256` + `iss` + `aud` + `jti` + `token_version`, ตรวจ role/version/email verification จาก PostgreSQL สดทุก request, ล็อกบัญชี 15 นาทีเมื่อล็อกอินผิด 5 ครั้ง, Refresh Token rotation แบบ atomic พร้อมตรวจ reuse/theft เพื่อ revoke ทุก session, password strength policy + async Argon2 + dummy hash ป้องกัน timing side-channel
+- **Upload & File Integrity**: ลบ raw-bytes fallback, ใช้ `image::ImageReader` พร้อม `Limits` (`8192×8192`, `64 MB`), ตรวจ `is_safe_upload_url` + canonical path prefix + DB reference-count check (`is_upload_still_referenced`) ก่อนลบไฟล์จากดิสก์
+- **Web BFF & Headers**: `validateProxyPath()` allowlist + `verifyCsrfOrigin()` (`Origin`/`Referer`/`Sec-Fetch-Site`) + Body limit/Content-Type guards บน `/api/proxy/[...path]` และ `/api/auth/*`, `safeJsonLd()`, Pure-DOM Leaflet popups (ไร้ HTML interpolation), `sanitizeInternalLink()`, CSP/HSTS/COOP/XFO/XCTO/Referrer-Policy/Permissions-Policy, และ `/uploads` sandbox CSP
+- **Container & Supply Chain**: `Backend/Dockerfile` (`bfapp`) & `Frontend/Dockerfile` (`nextjs`) รันแบบ non-root, `docker-compose.yml` ผูก DB/Mailpit เฉพาะ `127.0.0.1` + `no-new-privileges:true`, ลบ `zod` ที่ไม่ได้ใช้และอัปเกรด `vitest@5.1.2` / `jsdom@31.3.0` (`npm audit`: **0 vulnerabilities**)
+- **Automated & Live Pentest**:
+  - `Backend/tests/security_pentest.rs` (**17 attack vectors**, รันบน DB แยก `bfproperty_test`) **4/4 passed**
+  - `Frontend/src/__tests__/security.test.ts` **5/5 passed**
+  - Live Black-Box Pentest (`:8080`, `:3000`, `:8090`) **35/35 checks passed**

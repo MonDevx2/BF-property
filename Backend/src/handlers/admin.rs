@@ -1,0 +1,214 @@
+use crate::dto::admin::{
+    AdminListQuery, AdminOverviewResponse, AdminPropertyItem, AdminUserItem,
+    UpdateSystemSettingsRequest, UpdateUserRoleRequest, VerifyPropertyRequest,
+};
+use crate::dto::common::{ApiResponse, PaginatedResponse, SystemStatusResponse};
+use crate::dto::report::UpdateReportStatusRequest;
+use crate::error::{AppError, AppResult};
+use crate::middleware::auth::AdminUser;
+use crate::models::report::{AdminReportItem, PropertyReport};
+use crate::services::admin_service;
+use crate::services::audit_service::SecurityAuditLog;
+use crate::AppState;
+use axum::extract::{Path, Query, State};
+use axum::http::StatusCode;
+use axum::Json;
+use uuid::Uuid;
+use validator::Validate;
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/overview",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "Admin KPI overview", body = ApiResponse<AdminOverviewResponse>),
+        (status = 403, description = "Admin only")
+    )
+)]
+pub async fn overview(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> AppResult<Json<ApiResponse<AdminOverviewResponse>>> {
+    let data = admin_service::get_overview(&state.pool).await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/users",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(AdminListQuery),
+    responses((status = 200, description = "Users list", body = PaginatedResponse<AdminUserItem>))
+)]
+pub async fn list_users(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Query(query): Query<AdminListQuery>,
+) -> AppResult<Json<PaginatedResponse<AdminUserItem>>> {
+    let data = admin_service::list_users(&state.pool, query).await?;
+    Ok(Json(data))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/admin/users/{id}/role",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "User UUID")),
+    request_body = UpdateUserRoleRequest,
+    responses((status = 200, description = "Role updated", body = ApiResponse<AdminUserItem>))
+)]
+pub async fn update_user_role(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateUserRoleRequest>,
+) -> AppResult<Json<ApiResponse<AdminUserItem>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let data =
+        admin_service::update_user_role(&state.pool, admin.id, &admin.email, id, &req.role).await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/properties",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(AdminListQuery),
+    responses((status = 200, description = "All properties for moderation", body = PaginatedResponse<AdminPropertyItem>))
+)]
+pub async fn list_properties(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Query(query): Query<AdminListQuery>,
+) -> AppResult<Json<PaginatedResponse<AdminPropertyItem>>> {
+    let data = admin_service::list_properties(&state.pool, query).await?;
+    Ok(Json(data))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/admin/properties/{id}/verify",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Property UUID")),
+    request_body = VerifyPropertyRequest,
+    responses((status = 200, description = "Verification toggled", body = ApiResponse<AdminPropertyItem>))
+)]
+pub async fn verify_property(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<VerifyPropertyRequest>,
+) -> AppResult<Json<ApiResponse<AdminPropertyItem>>> {
+    let data = admin_service::set_property_verified(
+        &state.pool,
+        admin.id,
+        &admin.email,
+        id,
+        req.is_verified,
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/admin/properties/{id}",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Property UUID")),
+    responses((status = 204, description = "Property deleted"))
+)]
+pub async fn delete_property(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    admin_service::force_delete_property(
+        &state.pool,
+        &state.config.upload_dir,
+        admin.id,
+        &admin.email,
+        id,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/reports",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(AdminListQuery),
+    responses((status = 200, description = "Moderation reports", body = ApiResponse<Vec<AdminReportItem>>))
+)]
+pub async fn list_reports(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Query(query): Query<AdminListQuery>,
+) -> AppResult<Json<ApiResponse<Vec<AdminReportItem>>>> {
+    let data = admin_service::list_reports(&state.pool, query.status.as_deref()).await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/admin/reports/{id}",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Report UUID")),
+    request_body = UpdateReportStatusRequest,
+    responses((status = 200, description = "Report updated", body = ApiResponse<PropertyReport>))
+)]
+pub async fn update_report(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateReportStatusRequest>,
+) -> AppResult<Json<ApiResponse<PropertyReport>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let data =
+        admin_service::update_report_status(&state.pool, admin.id, &admin.email, id, req).await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/admin/system/settings",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    request_body = UpdateSystemSettingsRequest,
+    responses((status = 200, description = "System settings updated", body = ApiResponse<SystemStatusResponse>))
+)]
+pub async fn update_system_settings(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    Json(req): Json<UpdateSystemSettingsRequest>,
+) -> AppResult<Json<ApiResponse<SystemStatusResponse>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let data =
+        admin_service::update_system_settings(&state.pool, admin.id, &admin.email, req).await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/audit-logs",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(AdminListQuery),
+    responses((status = 200, description = "Security audit log events", body = ApiResponse<Vec<SecurityAuditLog>>))
+)]
+pub async fn list_audit_logs(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Query(query): Query<AdminListQuery>,
+) -> AppResult<Json<ApiResponse<Vec<SecurityAuditLog>>>> {
+    let data = admin_service::list_audit_logs(&state.pool, query.limit.unwrap_or(50)).await?;
+    Ok(Json(ApiResponse::new(data)))
+}

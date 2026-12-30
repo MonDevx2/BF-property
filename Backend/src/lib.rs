@@ -14,13 +14,13 @@ use crate::middleware::rate_limit::{rate_limit_middleware, RateLimiter};
 use crate::openapi::ApiDoc;
 use crate::utils::mailer::Mailer;
 use axum::extract::DefaultBodyLimit;
-use axum::http::{header, HeaderValue, Method};
+use axum::http::{header, HeaderName, HeaderValue, Method};
 use axum::middleware::from_fn_with_state;
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use axum::Router;
 use sqlx::PgPool;
 use std::time::Duration;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::TraceLayer;
@@ -36,32 +36,52 @@ pub struct AppState {
 }
 
 pub fn build_router(state: AppState) -> Router {
-    let cors = if state.config.cors_origins.is_empty() {
-        CorsLayer::new().allow_origin(Any)
+    let is_prod = state.config.app_env.eq_ignore_ascii_case("production");
+
+    // Fail-closed CORS: never allow wildcard origins.
+    let origins: Vec<HeaderValue> = if state.config.cors_origins.is_empty() {
+        vec![HeaderValue::from_static("http://localhost:3000")]
     } else {
-        let origins: Vec<HeaderValue> = state
+        let parsed: Vec<HeaderValue> = state
             .config
             .cors_origins
             .iter()
+            .filter(|o| o.trim() != "*")
             .filter_map(|o| o.parse::<HeaderValue>().ok())
             .collect();
-        CorsLayer::new()
-            .allow_origin(origins)
-            .allow_credentials(true)
-    }
-    .allow_methods([
-        Method::GET,
-        Method::POST,
-        Method::PUT,
-        Method::PATCH,
-        Method::DELETE,
-        Method::OPTIONS,
-    ])
-    .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT]);
+        if parsed.is_empty() {
+            vec![HeaderValue::from_static("http://localhost:3000")]
+        } else {
+            parsed
+        }
+    };
+    let cors = CorsLayer::new()
+        .allow_origin(origins)
+        .allow_credentials(true)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+            Method::OPTIONS,
+        ])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::ACCEPT]);
 
-    let rate_limiter = RateLimiter::new(
+    let auth_limiter = RateLimiter::with_proxy_trust(
+        state.config.auth_rate_limit_per_minute,
+        Duration::from_secs(60),
+        state.config.trust_proxy,
+    );
+    let write_limiter = RateLimiter::with_proxy_trust(
+        state.config.write_rate_limit_per_minute,
+        Duration::from_secs(60),
+        state.config.trust_proxy,
+    );
+    let global_limiter = RateLimiter::with_proxy_trust(
         state.config.rate_limit_per_minute,
         Duration::from_secs(60),
+        state.config.trust_proxy,
     );
 
     let auth_routes = Router::new()
@@ -72,13 +92,82 @@ pub fn build_router(state: AppState) -> Router {
         .route("/forgot-password", post(handlers::auth::forgot_password))
         .route("/reset-password", post(handlers::auth::reset_password))
         .route("/change-password", put(handlers::auth::change_password))
-        .layer(from_fn_with_state(rate_limiter, rate_limit_middleware));
+        .route(
+            "/request-email-verification",
+            post(handlers::auth::request_email_verification),
+        )
+        .route("/verify-email", post(handlers::auth::verify_email))
+        .layer(from_fn_with_state(auth_limiter, rate_limit_middleware))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store, no-cache, must-revalidate"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::PRAGMA,
+            HeaderValue::from_static("no-cache"),
+        ));
+
+    let admin_routes = Router::new()
+        .route("/overview", get(handlers::admin::overview))
+        .route("/users", get(handlers::admin::list_users))
+        .route("/users/{id}/role", patch(handlers::admin::update_user_role))
+        .route("/properties", get(handlers::admin::list_properties))
+        .route(
+            "/properties/{id}/verify",
+            patch(handlers::admin::verify_property),
+        )
+        .route("/properties/{id}", delete(handlers::admin::delete_property))
+        .route("/reports", get(handlers::admin::list_reports))
+        .route("/reports/{id}", patch(handlers::admin::update_report))
+        .route("/audit-logs", get(handlers::admin::list_audit_logs))
+        .route(
+            "/system/settings",
+            put(handlers::admin::update_system_settings),
+        )
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store, no-cache, must-revalidate"),
+        ));
+
+    let upload_images_route = Router::new()
+        .route("/uploads/images", post(handlers::uploads::upload_images))
+        .layer(DefaultBodyLimit::max(26 * 1024 * 1024))
+        .layer(from_fn_with_state(
+            write_limiter.clone(),
+            rate_limit_middleware,
+        ));
+
+    let upload_avatar_route = Router::new()
+        .route("/users/me/avatar", post(handlers::users::upload_avatar))
+        .layer(DefaultBodyLimit::max(6 * 1024 * 1024))
+        .layer(from_fn_with_state(
+            write_limiter.clone(),
+            rate_limit_middleware,
+        ));
+
+    let rate_limited_write_routes = Router::new()
+        .route(
+            "/properties/{id}/report",
+            post(handlers::reports::report_property),
+        )
+        .route(
+            "/properties/{id}/inquiries",
+            post(handlers::inquiries::create_inquiry),
+        )
+        .route("/subscriptions", post(handlers::subscriptions::subscribe))
+        .layer(from_fn_with_state(write_limiter, rate_limit_middleware));
 
     let api_v1 = Router::new()
         .route("/system/status", get(handlers::health::system_status))
         .nest("/auth", auth_routes)
-        .route("/users/me", get(handlers::users::get_me).put(handlers::users::update_me))
-        .route("/users/me/avatar", post(handlers::users::upload_avatar))
+        .nest("/admin", admin_routes)
+        .merge(upload_images_route)
+        .merge(upload_avatar_route)
+        .merge(rate_limited_write_routes)
+        .route(
+            "/users/me",
+            get(handlers::users::get_me).put(handlers::users::update_me),
+        )
         .route(
             "/properties",
             get(handlers::properties::list_properties).post(handlers::properties::create_property),
@@ -88,6 +177,10 @@ pub fn build_router(state: AppState) -> Router {
             get(handlers::properties::recommended_properties),
         )
         .route("/properties/mine", get(handlers::properties::my_properties))
+        .route(
+            "/properties/mine/analytics",
+            get(handlers::properties::owner_analytics),
+        )
         .route(
             "/properties/{id_or_slug}",
             get(handlers::properties::get_property)
@@ -100,31 +193,74 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route(
             "/properties/{id}/inquiries",
-            post(handlers::inquiries::create_inquiry).get(handlers::inquiries::list_inquiries),
+            get(handlers::inquiries::list_inquiries),
         )
-        .route("/uploads/images", post(handlers::uploads::upload_images))
+        .route("/inquiries/mine", get(handlers::inquiries::my_inquiries))
+        .route(
+            "/inquiries/{id}/replies",
+            get(handlers::inquiries::list_replies).post(handlers::inquiries::create_reply),
+        )
+        .route(
+            "/inquiries/{id}/appointment",
+            patch(handlers::inquiries::update_appointment),
+        )
+        .route(
+            "/saved-searches",
+            get(handlers::alerts::list_saved_searches).post(handlers::alerts::create_saved_search),
+        )
+        .route(
+            "/saved-searches/{id}",
+            delete(handlers::alerts::delete_saved_search),
+        )
+        .route("/notifications", get(handlers::alerts::list_notifications))
+        .route(
+            "/notifications/read-all",
+            post(handlers::alerts::mark_all_notifications_read),
+        )
+        .route(
+            "/notifications/{id}/read",
+            patch(handlers::alerts::mark_notification_read),
+        )
         .route("/favorites", get(handlers::favorites::list_favorites))
         .route(
             "/favorites/{property_id}",
             post(handlers::favorites::add_favorite).delete(handlers::favorites::remove_favorite),
         )
-        .route("/subscriptions", post(handlers::subscriptions::subscribe))
         .route("/reference/provinces", get(handlers::reference::provinces))
         .route("/reference/options", get(handlers::reference::options))
         .route(
             "/reference/exchange-rates",
             get(handlers::reference::exchange_rates),
-        );
+        )
+        .layer(from_fn_with_state(global_limiter, rate_limit_middleware));
 
-    let upload_service = ServeDir::new(&state.config.upload_dir);
+    let upload_service = Router::new()
+        .fallback_service(ServeDir::new(&state.config.upload_dir))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("default-src 'none'; sandbox"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            HeaderName::from_static("cross-origin-resource-policy"),
+            HeaderValue::from_static("cross-origin"),
+        ));
 
-    Router::new()
+    let mut router = Router::new()
         .route("/health", get(handlers::health::liveness))
         .route("/health/ready", get(handlers::health::readiness))
         .nest("/api/v1", api_v1)
-        .nest_service("/uploads", upload_service)
-        .merge(SwaggerUi::new("/docs").url("/api/v1/openapi.json", ApiDoc::openapi()))
-        .layer(DefaultBodyLimit::max(30 * 1024 * 1024))
+        .nest("/uploads", upload_service);
+
+    if state.config.enable_swagger {
+        router = router.merge(SwaggerUi::new("/docs").url("/api/v1/openapi.json", ApiDoc::openapi()));
+    }
+
+    router = router
+        .layer(DefaultBodyLimit::max(2 * 1024 * 1024))
         .layer(cors)
         .layer(TraceLayer::new_for_http())
         .layer(SetResponseHeaderLayer::overriding(
@@ -135,5 +271,21 @@ pub fn build_router(state: AppState) -> Router {
             header::X_FRAME_OPTIONS,
             HeaderValue::from_static("DENY"),
         ))
-        .with_state(state)
+        .layer(SetResponseHeaderLayer::overriding(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("strict-origin-when-cross-origin"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            HeaderName::from_static("permissions-policy"),
+            HeaderValue::from_static("camera=(), microphone=(), geolocation=()"),
+        ));
+
+    if is_prod {
+        router = router.layer(SetResponseHeaderLayer::overriding(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=31536000; includeSubDomains"),
+        ));
+    }
+
+    router.with_state(state)
 }

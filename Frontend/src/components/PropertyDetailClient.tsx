@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import {
+  BadgeCheck,
   Bath,
   BedDouble,
   Building,
@@ -13,6 +14,8 @@ import {
   ChevronRight,
   ExternalLink,
   Eye,
+  Flag,
+  GitCompareArrows,
   Heart,
   Home,
   Layers,
@@ -20,6 +23,7 @@ import {
   Maximize2,
   RefreshCw,
   Share2,
+  TrendingDown,
   Users,
 } from 'lucide-react';
 import type { Property } from '@/lib/types';
@@ -28,6 +32,7 @@ import { formatPrice, formatRatePill } from '@/lib/currency';
 import {
   getFamilySizeLabel,
   getPropertyTypeLabel,
+  getRentSuffix,
   getSizeUnit,
   getStatusMeta,
   resolveImageUrl,
@@ -40,10 +45,25 @@ import styles from './PropertyDetail.module.css';
 const LeafletMap = dynamic(() => import('./LeafletMap'), { ssr: false });
 
 export function PropertyDetailClient({ property }: { property: Property }) {
-  const { user, locale, currency, exchangeRates, ratesLoading, refreshExchangeRates, dict, toast } = useApp();
+  const {
+    user,
+    locale,
+    currency,
+    exchangeRates,
+    ratesLoading,
+    refreshExchangeRates,
+    dict,
+    toast,
+    compareItems,
+    toggleCompare,
+  } = useApp();
   const [favorite, setFavorite] = useState(property.is_favorite);
   const [tab, setTab] = useState<'outside' | 'inside'>('outside');
   const [index, setIndex] = useState(0);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportReason, setReportReason] = useState('wrong_price');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reporting, setReporting] = useState(false);
 
   const outside = property.outside_images?.length
     ? property.outside_images.map((i) => resolveImageUrl(i.original))
@@ -55,9 +75,13 @@ export function PropertyDetailClient({ property }: { property: Property }) {
   const activeIdx = index % activeImages.length;
   const currentImg = activeImages[activeIdx];
 
-  const statusMeta = getStatusMeta(property.status, locale);
+  const intent = property.listing_intent === 'rent' ? 'rent' : 'sale';
+  const statusMeta = getStatusMeta(property.status, locale, intent);
   const typeLabel = getPropertyTypeLabel(property.property_type, locale);
   const unit = getSizeUnit(property.property_type, locale);
+  const rentSuffix = intent === 'rent' ? getRentSuffix(locale) : '';
+  const hasPriceDrop = Boolean(property.last_price && property.last_price > property.price);
+  const isComparing = compareItems.some((c) => c.id === property.id);
   const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${property.latitude},${property.longitude}`;
 
   const toggleFavorite = async () => {
@@ -86,6 +110,27 @@ export function PropertyDetailClient({ property }: { property: Property }) {
     toast(dict.copiedLink, 'success');
   };
 
+  const handleReportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReporting(true);
+    try {
+      await apiProxy(`properties/${property.id}/report`, {
+        method: 'POST',
+        body: JSON.stringify({
+          reason: reportReason,
+          details: reportDetails.trim(),
+        }),
+      });
+      setReportOpen(false);
+      setReportDetails('');
+      toast(dict.reportSuccess, 'success');
+    } catch {
+      toast(dict.contactError, 'error');
+    } finally {
+      setReporting(false);
+    }
+  };
+
   return (
     <div className="container">
       <nav className={styles.breadcrumb} aria-label="Breadcrumb">
@@ -100,6 +145,16 @@ export function PropertyDetailClient({ property }: { property: Property }) {
         <div className={styles.badges}>
           <span className={`badge badge-${statusMeta.variant}`}>{statusMeta.label}</span>
           <span className="badge badge-type">{typeLabel}</span>
+          {property.is_verified ? (
+            <span className="badge" style={{ background: '#059669', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <BadgeCheck size={13} /> {dict.verifiedBadge}
+            </span>
+          ) : null}
+          {hasPriceDrop ? (
+            <span className="badge" style={{ background: '#dc2626', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <TrendingDown size={13} /> {dict.priceDropped}
+            </span>
+          ) : null}
           <span className={styles.views}>
             <Eye size={14} /> {property.view_count} {dict.views}
           </span>
@@ -107,15 +162,23 @@ export function PropertyDetailClient({ property }: { property: Property }) {
         <div className={styles.topActions}>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={toggleFavorite}
+            className={`btn btn-sm ${isComparing ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => toggleCompare(property)}
           >
+            <GitCompareArrows size={15} />
+            <span>{isComparing ? dict.comparing : dict.compare}</span>
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={toggleFavorite}>
             <Heart size={15} fill={favorite ? '#f43f5e' : 'none'} color={favorite ? '#f43f5e' : 'currentColor'} />
             <span>{favorite ? dict.removeFromFavorite : dict.addToFavorite}</span>
           </button>
           <button type="button" className="btn btn-secondary btn-sm" onClick={handleShare}>
             <Share2 size={15} />
             <span>{dict.share}</span>
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReportOpen(true)}>
+            <Flag size={15} />
+            <span>{dict.reportListing}</span>
           </button>
         </div>
       </div>
@@ -147,27 +210,19 @@ export function PropertyDetailClient({ property }: { property: Property }) {
             <button
               type="button"
               className={`${styles.tabBtn} ${tab === 'outside' ? styles.tabActive : ''}`}
-              onClick={() => {
-                setTab('outside');
-                setIndex(0);
-              }}
+              onClick={() => { setTab('outside'); setIndex(0); }}
             >
               {dict.outsidePhotos} ({outside.length})
             </button>
             <button
               type="button"
               className={`${styles.tabBtn} ${tab === 'inside' ? styles.tabActive : ''}`}
-              onClick={() => {
-                setTab('inside');
-                setIndex(0);
-              }}
+              onClick={() => { setTab('inside'); setIndex(0); }}
             >
               {dict.insidePhotos} ({inside.length})
             </button>
           </div>
-          <span className={styles.photoCounter}>
-            {activeIdx + 1} / {activeImages.length}
-          </span>
+          <span className={styles.photoCounter}>{activeIdx + 1} / {activeImages.length}</span>
         </div>
         <div className={styles.thumbs}>
           {activeImages.map((src, i) => (
@@ -192,23 +247,36 @@ export function PropertyDetailClient({ property }: { property: Property }) {
                 <p className={styles.address}>
                   <MapPin size={15} />
                   <span>
-                    {[
-                      property.address,
-                      property.sub_district,
-                      property.district,
-                      property.province,
-                      property.zip_code,
-                    ]
+                    {[property.address, property.sub_district, property.district, property.province, property.zip_code]
                       .filter(Boolean)
                       .join(', ')}
                   </span>
                 </p>
               </div>
               <div className={styles.priceBox}>
-                <strong>{formatPrice(property.price, currency, locale, exchangeRates.rates)}</strong>
-                <span>
-                  {formatPrice(property.price_per_unit, currency, locale, exchangeRates.rates)} / {unit}
-                </span>
+                <strong>
+                  {formatPrice(property.price, currency, locale, exchangeRates.rates)}
+                  {rentSuffix}
+                </strong>
+                {hasPriceDrop && property.last_price ? (
+                  <span style={{ textDecoration: 'line-through', color: 'var(--text-subtle)' }}>
+                    {formatPrice(property.last_price, currency, locale, exchangeRates.rates)}
+                    {rentSuffix}
+                  </span>
+                ) : (
+                  <span>
+                    {formatPrice(property.price_per_unit, currency, locale, exchangeRates.rates)} / {unit}
+                  </span>
+                )}
+                {intent === 'rent' && (property.rent_deposit || property.min_lease_months) ? (
+                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                    {property.rent_deposit
+                      ? `${dict.rentDeposit}: ${formatPrice(property.rent_deposit, currency, locale, exchangeRates.rates)}`
+                      : ''}
+                    {property.rent_deposit && property.min_lease_months ? ' · ' : ''}
+                    {property.min_lease_months ? `${dict.minLeaseMonths}: ${property.min_lease_months}` : ''}
+                  </span>
+                ) : null}
                 {currency !== 'THB' ? (
                   <div className={styles.fxRef}>
                     <span>
@@ -229,53 +297,20 @@ export function PropertyDetailClient({ property }: { property: Property }) {
             </div>
 
             <div className={styles.specGrid}>
-              <div className={styles.specTile}>
-                <BedDouble size={18} />
-                <span>{dict.bedrooms}</span>
-                <strong>{property.bedrooms}</strong>
-              </div>
-              <div className={styles.specTile}>
-                <Bath size={18} />
-                <span>{dict.bathrooms}</span>
-                <strong>{property.bathrooms}</strong>
-              </div>
-              <div className={styles.specTile}>
-                <Car size={18} />
-                <span>{dict.parking}</span>
-                <strong>{property.parking_spaces}</strong>
-              </div>
-              <div className={styles.specTile}>
-                <Maximize2 size={18} />
-                <span>{dict.propertySize}</span>
-                <strong>
-                  {property.property_size} {unit}
-                </strong>
-              </div>
-              <div className={styles.specTile}>
-                <Layers size={18} />
-                <span>{dict.floors}</span>
-                <strong>{property.floors}</strong>
-              </div>
-              <div className={styles.specTile}>
-                <Users size={18} />
-                <span>{dict.familySize}</span>
-                <strong>{getFamilySizeLabel(property.family_size, locale)}</strong>
-              </div>
+              <div className={styles.specTile}><BedDouble size={18} /><span>{dict.bedrooms}</span><strong>{property.bedrooms}</strong></div>
+              <div className={styles.specTile}><Bath size={18} /><span>{dict.bathrooms}</span><strong>{property.bathrooms}</strong></div>
+              <div className={styles.specTile}><Car size={18} /><span>{dict.parking}</span><strong>{property.parking_spaces}</strong></div>
+              <div className={styles.specTile}><Maximize2 size={18} /><span>{dict.propertySize}</span><strong>{property.property_size} {unit}</strong></div>
+              <div className={styles.specTile}><Layers size={18} /><span>{dict.floors}</span><strong>{property.floors}</strong></div>
+              <div className={styles.specTile}><Users size={18} /><span>{dict.familySize}</span><strong>{getFamilySizeLabel(property.family_size, locale)}</strong></div>
               {property.year_built ? (
-                <div className={styles.specTile}>
-                  <Calendar size={18} />
-                  <span>{dict.yearBuilt}</span>
-                  <strong>{property.year_built}</strong>
-                </div>
+                <div className={styles.specTile}><Calendar size={18} /><span>{dict.yearBuilt}</span><strong>{property.year_built}</strong></div>
               ) : null}
               {property.project_name ? (
                 <div className={styles.specTile}>
                   <Building size={18} />
                   <span>{dict.projectName}</span>
-                  <strong>
-                    {property.project_name}
-                    {property.building ? ` (${property.building})` : ''}
-                  </strong>
+                  <strong>{property.project_name}{property.building ? ` (${property.building})` : ''}</strong>
                 </div>
               ) : null}
             </div>
@@ -291,25 +326,13 @@ export function PropertyDetailClient({ property }: { property: Property }) {
             <div className={styles.amenityGroup}>
               <h4>{dict.furniture}</h4>
               <div className={styles.chipWrap}>
-                {property.furniture.length ? (
-                  property.furniture.map((f) => (
-                    <span key={f} className="chip">{f}</span>
-                  ))
-                ) : (
-                  <span className={styles.muted}>-</span>
-                )}
+                {property.furniture.length ? property.furniture.map((f) => <span key={f} className="chip">{f}</span>) : <span className={styles.muted}>-</span>}
               </div>
             </div>
             <div className={styles.amenityGroup}>
               <h4>{dict.centralServices}</h4>
               <div className={styles.chipWrap}>
-                {property.central_services.length ? (
-                  property.central_services.map((c) => (
-                    <span key={c} className="chip">{c}</span>
-                  ))
-                ) : (
-                  <span className={styles.muted}>-</span>
-                )}
+                {property.central_services.length ? property.central_services.map((c) => <span key={c} className="chip">{c}</span>) : <span className={styles.muted}>-</span>}
               </div>
             </div>
           </section>
@@ -331,25 +354,18 @@ export function PropertyDetailClient({ property }: { property: Property }) {
           <section className={`card ${styles.block}`}>
             <div className={styles.mapHeader}>
               <h2>{dict.location}</h2>
-              <a
-                href={gmapsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn btn-secondary btn-sm"
-              >
+              <a href={gmapsUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
                 <ExternalLink size={14} />
                 <span>{dict.openGoogleMaps}</span>
               </a>
             </div>
             {property.landmark ? (
-              <p className={styles.muted}>
-                <strong>{dict.landmark}:</strong> {property.landmark}
-              </p>
+              <p className={styles.muted}><strong>{dict.landmark}:</strong> {property.landmark}</p>
             ) : null}
             <LeafletMap latitude={property.latitude} longitude={property.longitude} height={340} />
           </section>
 
-          <LoanCalculator defaultPrice={property.price} />
+          {intent === 'sale' ? <LoanCalculator defaultPrice={property.price} /> : null}
         </div>
 
         <aside className={styles.sideCol}>
@@ -363,6 +379,37 @@ export function PropertyDetailClient({ property }: { property: Property }) {
           </div>
         </aside>
       </div>
+
+      {reportOpen ? (
+        <div className="modal-backdrop">
+          <form className="modal-card" onSubmit={handleReportSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+            <h3 style={{ margin: 0 }}>{dict.reportListing}</h3>
+            <label className="field">
+              <span className="field-label">{dict.reportReason}</span>
+              <select className="select" value={reportReason} onChange={(e) => setReportReason(e.target.value)}>
+                <option value="wrong_price">Wrong price / ราคาไม่ตรง</option>
+                <option value="sold_already">Already sold/rented / ขายหรือเช่าแล้ว</option>
+                <option value="fraud">Suspected scam / ต้องสงสัย</option>
+                <option value="spam">Spam / โฆษณาซ้ำ</option>
+                <option value="inappropriate">Inappropriate content / เนื้อหาไม่เหมาะสม</option>
+                <option value="other">Other / อื่นๆ</option>
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">{dict.reportDetails}</span>
+              <textarea className="textarea" value={reportDetails} onChange={(e) => setReportDetails(e.target.value)} />
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setReportOpen(false)}>
+                {dict.cancel}
+              </button>
+              <button type="submit" className="btn btn-danger btn-sm" disabled={reporting}>
+                {reporting ? dict.loading : dict.reportSubmit}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : null}
     </div>
   );
 }

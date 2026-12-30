@@ -17,6 +17,9 @@ async fn main() {
         .init();
 
     let config = Config::from_env();
+    config
+        .validate_security()
+        .expect("Security configuration check failed");
 
     tokio::fs::create_dir_all(&config.upload_dir)
         .await
@@ -49,16 +52,21 @@ async fn main() {
         .expect("Invalid API_HOST:API_PORT address");
 
     tracing::info!("BF-property API listening on http://{addr}");
-    tracing::info!("Swagger UI available at http://{addr}/docs");
+    if config.enable_swagger {
+        tracing::info!("Swagger UI available at http://{addr}/docs");
+    }
 
     let listener = TcpListener::bind(addr)
         .await
         .expect("Failed to bind TCP listener");
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
-        .await
-        .expect("Server error");
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_signal())
+    .await
+    .expect("Server error");
 }
 
 async fn shutdown_signal() {

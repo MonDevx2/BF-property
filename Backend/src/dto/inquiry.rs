@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use serde::Deserialize;
 use utoipa::ToSchema;
 use validator::Validate;
@@ -12,6 +13,21 @@ pub struct CreateInquiryRequest {
     pub phone: String,
     #[validate(length(max = 2000))]
     pub message: Option<String>,
+    pub preferred_date: Option<NaiveDate>,
+    #[validate(length(max = 40))]
+    pub preferred_time: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct CreateInquiryReplyRequest {
+    #[validate(length(min = 1, max = 2000, message = "Message must be 1-2000 characters"))]
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct UpdateAppointmentStatusRequest {
+    #[validate(length(min = 1, max = 20))]
+    pub appointment_status: String,
 }
 
 #[derive(Debug, Clone, Deserialize, Validate, ToSchema)]

@@ -51,10 +51,10 @@ pub async fn upload_images(
         if bytes.is_empty() {
             continue;
         }
-        let url = save_image_bytes(&state.config.upload_dir, category, &bytes).await?;
+        let saved = save_image_bytes(&state.config.upload_dir, category, &bytes).await?;
         urls.push(ImageItem {
-            original: url.clone(),
-            thumbnail: url,
+            original: saved.original,
+            thumbnail: saved.thumbnail,
         });
     }
 
