@@ -1,11 +1,14 @@
 use crate::dto::chat::{
-    ChatClientCommand, ChatMessagesQuery, ChatWsEvent, CreateChatRoomRequest,
-    SendChatMessageRequest, WsQuery, WsTicketResponse,
+    BlockUserRequest, ChatClientCommand, ChatMessagesQuery, ChatWsEvent, CreateChatReportRequest,
+    CreateChatRoomRequest, SendChatMessageRequest, UpdateViewingCardRequest, WsQuery,
+    WsTicketResponse,
 };
-use crate::dto::common::ApiResponse;
+use crate::dto::common::{ApiResponse, MessageResponse};
 use crate::error::{AppError, AppResult};
 use crate::middleware::auth::AuthUser;
-use crate::models::chat::{ChatMessageDto, ChatRoomSummary, ChatRoomsListResponse};
+use crate::models::chat::{
+    BlockedUserItem, ChatMessageDto, ChatReportItem, ChatRoomSummary, ChatRoomsListResponse,
+};
 use crate::services::chat_service;
 use crate::AppState;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -67,7 +70,7 @@ pub async fn list_rooms(
     security(("bearer_auth" = [])),
     params(("id" = Uuid, Path, description = "Chat room UUID"), ChatMessagesQuery),
     responses(
-        (status = 200, description = "Room messages", body = ApiResponse<Vec<ChatMessageDto>>),
+        (status = 200, description = "Room messages (supports optional ?q= search)", body = ApiResponse<Vec<ChatMessageDto>>),
         (status = 403, description = "Not a room participant")
     )
 )]
@@ -77,8 +80,15 @@ pub async fn list_messages(
     Path(id): Path<Uuid>,
     Query(query): Query<ChatMessagesQuery>,
 ) -> AppResult<Json<ApiResponse<Vec<ChatMessageDto>>>> {
-    let items =
-        chat_service::list_messages(&state.pool, id, user.id, query.limit, query.before).await?;
+    let items = chat_service::list_messages(
+        &state.pool,
+        id,
+        user.id,
+        query.limit,
+        query.before,
+        query.q.as_deref(),
+    )
+    .await?;
     Ok(Json(ApiResponse::new(items)))
 }
 
@@ -91,7 +101,7 @@ pub async fn list_messages(
     request_body = SendChatMessageRequest,
     responses(
         (status = 201, description = "Message sent and broadcast", body = ApiResponse<ChatMessageDto>),
-        (status = 403, description = "Not a room participant")
+        (status = 403, description = "Not a room participant or blocked")
     )
 )]
 pub async fn send_message(
@@ -101,9 +111,48 @@ pub async fn send_message(
     Json(req): Json<SendChatMessageRequest>,
 ) -> AppResult<(StatusCode, Json<ApiResponse<ChatMessageDto>>)> {
     req.validate().map_err(AppError::from_validation_errors)?;
-    let msg =
-        chat_service::send_message(&state.pool, &state.chat_hub, id, user.id, &req.body).await?;
+    let msg = chat_service::send_rich_message(
+        &state.pool,
+        &state.chat_hub,
+        id,
+        user.id,
+        &req.body,
+        req.message_type.as_deref(),
+        req.metadata.as_ref(),
+    )
+    .await?;
     Ok((StatusCode::CREATED, Json(ApiResponse::new(msg))))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/chat/rooms/{id}/messages/{msg_id}/viewing",
+    tag = "Chat",
+    security(("bearer_auth" = [])),
+    params(
+        ("id" = Uuid, Path, description = "Chat room UUID"),
+        ("msg_id" = Uuid, Path, description = "Viewing card message UUID")
+    ),
+    request_body = UpdateViewingCardRequest,
+    responses((status = 200, description = "Viewing card updated", body = ApiResponse<ChatMessageDto>))
+)]
+pub async fn update_viewing_card(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path((id, msg_id)): Path<(Uuid, Uuid)>,
+    Json(req): Json<UpdateViewingCardRequest>,
+) -> AppResult<Json<ApiResponse<ChatMessageDto>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let msg = chat_service::update_viewing_card_status(
+        &state.pool,
+        &state.chat_hub,
+        id,
+        msg_id,
+        user.id,
+        &req.status,
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(msg)))
 }
 
 #[utoipa::path(
@@ -123,6 +172,90 @@ pub async fn mark_read(
     Ok(Json(ApiResponse::new(
         serde_json::json!({ "updated": updated }),
     )))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/chat/blocks",
+    tag = "Chat",
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Users blocked by current user", body = ApiResponse<Vec<BlockedUserItem>>))
+)]
+pub async fn list_blocks(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<ApiResponse<Vec<BlockedUserItem>>>> {
+    let items = chat_service::list_blocked_users(&state.pool, user.id).await?;
+    Ok(Json(ApiResponse::new(items)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/chat/blocks",
+    tag = "Chat",
+    security(("bearer_auth" = [])),
+    request_body = BlockUserRequest,
+    responses((status = 200, description = "User blocked", body = ApiResponse<MessageResponse>))
+)]
+pub async fn block_user(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(req): Json<BlockUserRequest>,
+) -> AppResult<Json<ApiResponse<MessageResponse>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    chat_service::block_user(&state.pool, user.id, req.user_id, req.reason.as_deref()).await?;
+    Ok(Json(ApiResponse::new(MessageResponse {
+        message: "User blocked".to_string(),
+        reset_token: None,
+    })))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/chat/blocks/{user_id}",
+    tag = "Chat",
+    security(("bearer_auth" = [])),
+    params(("user_id" = Uuid, Path, description = "Blocked user UUID")),
+    responses((status = 200, description = "User unblocked", body = ApiResponse<MessageResponse>))
+)]
+pub async fn unblock_user(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(target_id): Path<Uuid>,
+) -> AppResult<Json<ApiResponse<MessageResponse>>> {
+    chat_service::unblock_user(&state.pool, user.id, target_id).await?;
+    Ok(Json(ApiResponse::new(MessageResponse {
+        message: "User unblocked".to_string(),
+        reset_token: None,
+    })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/chat/rooms/{id}/report",
+    tag = "Chat",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Chat room UUID")),
+    request_body = CreateChatReportRequest,
+    responses((status = 201, description = "Chat report submitted", body = ApiResponse<ChatReportItem>))
+)]
+pub async fn report_room(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<CreateChatReportRequest>,
+) -> AppResult<(StatusCode, Json<ApiResponse<ChatReportItem>>)> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let item = chat_service::report_chat_room(
+        &state.pool,
+        id,
+        user.id,
+        req.message_id,
+        &req.reason,
+        req.details.as_deref(),
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(ApiResponse::new(item))))
 }
 
 #[utoipa::path(
@@ -249,13 +382,20 @@ async fn handle_ws_socket(socket: WebSocket, state: AppState, user_id: Uuid) {
                             Ok(ChatClientCommand::Ping) => {
                                 state.chat_hub.send_to_user(user_id, &ChatWsEvent::Pong).await;
                             }
-                            Ok(ChatClientCommand::SendMessage { room_id, body }) => {
-                                if let Err(err) = chat_service::send_message(
+                            Ok(ChatClientCommand::SendMessage {
+                                room_id,
+                                body,
+                                message_type,
+                                metadata,
+                            }) => {
+                                if let Err(err) = chat_service::send_rich_message(
                                     &state.pool,
                                     &state.chat_hub,
                                     room_id,
                                     user_id,
                                     &body,
+                                    message_type.as_deref(),
+                                    metadata.as_ref(),
                                 ).await {
                                     let (_, code) = err.status_and_code();
                                     state.chat_hub.send_to_user(
@@ -274,14 +414,16 @@ async fn handle_ws_socket(socket: WebSocket, state: AppState, user_id: Uuid) {
                                     user_id,
                                 ).await {
                                     let counterpart = if user_id == buyer_id { seller_id } else { buyer_id };
-                                    state.chat_hub.send_to_user(
-                                        counterpart,
-                                        &ChatWsEvent::Typing {
-                                            room_id,
-                                            user_id,
-                                            is_typing,
-                                        },
-                                    ).await;
+                                    if !matches!(chat_service::is_blocked_between(&state.pool, user_id, counterpart).await, Ok(true)) {
+                                        state.chat_hub.send_to_user(
+                                            counterpart,
+                                            &ChatWsEvent::Typing {
+                                                room_id,
+                                                user_id,
+                                                is_typing,
+                                            },
+                                        ).await;
+                                    }
                                 }
                             }
                             Ok(ChatClientCommand::MarkRead { room_id }) => {

@@ -8,6 +8,8 @@ import { ContactOwnerForm } from '@/components/ContactOwnerForm';
 import { SignInForm, SignUpForm } from '@/components/AuthForms';
 import { SearchFilters } from '@/components/SearchFilters';
 import { ChatClient } from '@/components/ChatClient';
+import { MarketBenchmarkCard } from '@/components/MarketBenchmarkCard';
+import { VirtualTourViewer } from '@/components/VirtualTourViewer';
 import type { Property } from '@/lib/types';
 
 vi.mock('next/navigation', () => ({
@@ -222,5 +224,53 @@ describe('Next.js components', () => {
     expect(screen.getAllByText('Owner One').length).toBeGreaterThan(0);
     expect(screen.getByText(xssPayload)).toBeInTheDocument();
     expect(document.querySelector('img[onerror]')).toBeNull();
+  });
+
+  it('renders Featured badge on PropertyCard and MarketBenchmarkCard gauge', () => {
+    renderWithShell(
+      <>
+        <PropertyCard property={{ ...sampleProperty, is_featured: true }} />
+        <MarketBenchmarkCard
+          propertySlug={sampleProperty.slug}
+          propertyType={1}
+          initialStats={{
+            property_id: sampleProperty.id,
+            listing_intent: 'sale',
+            property_type: 1,
+            province: 'เชียงใหม่',
+            district: 'เมืองเชียงใหม่',
+            property_price_per_unit: 30_000,
+            district_avg_per_unit: 38_000,
+            province_avg_per_unit: 36_000,
+            area_avg_per_unit: 37_500,
+            comparable_count: 5,
+            diff_percent_vs_area: -20.0,
+            price_position: 'below_market',
+            estimated_min_price: 5_000_000,
+            estimated_mid_price: 5_625_000,
+            estimated_max_price: 6_200_000,
+            used_fallback: false,
+          }}
+        />
+      </>
+    );
+    expect(screen.getByText('Featured')).toBeInTheDocument();
+    expect(screen.getByTestId('market-benchmark-card')).toHaveTextContent('Below Market (-20.0%)');
+  });
+
+  it('renders VirtualTourViewer with safe embed tab and ignores unsafe javascript URLs', () => {
+    renderWithShell(
+      <VirtualTourViewer
+        title={sampleProperty.name}
+        images={['/uploads/seed/singlehouse.jpg']}
+        virtualTourUrl="javascript:alert(1)"
+        videoTourUrl="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      />
+    );
+    expect(screen.getByTestId('virtual-tour-viewer')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Video \/ 3D Tour/i }));
+    const iframe = document.querySelector('iframe');
+    expect(iframe).not.toBeNull();
+    expect(iframe?.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
   });
 });

@@ -17,7 +17,8 @@ use uuid::Uuid;
 const BASE_SELECT: &str = r#"
 SELECT p.id, p.owner_id, p.slug, p.name, p.project_name, p.building, p.property_type,
        p.listing_intent, p.status, p.price, p.rent_deposit, p.min_lease_months,
-       p.is_verified, p.last_price, p.property_size, p.family_size, p.bedrooms, p.bathrooms,
+       p.is_verified, p.is_featured, p.featured_until, p.virtual_tour_url, p.video_tour_url,
+       p.last_price, p.property_size, p.family_size, p.bedrooms, p.bathrooms,
        p.floors, p.parking_spaces, p.year_built, p.detail, p.latitude, p.longitude,
        p.address, p.landmark, p.sub_district, p.district, p.province, p.zip_code,
        p.furniture, p.central_services, p.nearby_places, p.first_image, p.outside_images,
@@ -42,6 +43,22 @@ fn validate_property_payload(req: &CreatePropertyRequest) -> AppResult<()> {
         if !first.trim().is_empty() && !is_safe_image_url(first) {
             return Err(AppError::Validation(
                 "Invalid first_image URL".to_string(),
+                None,
+            ));
+        }
+    }
+    if let Some(ref tour) = req.virtual_tour_url {
+        if !tour.trim().is_empty() && !crate::utils::upload::is_safe_tour_url(tour) {
+            return Err(AppError::Validation(
+                "virtual_tour_url must be a valid https:// URL".to_string(),
+                None,
+            ));
+        }
+    }
+    if let Some(ref video) = req.video_tour_url {
+        if !video.trim().is_empty() && !crate::utils::upload::is_safe_tour_url(video) {
+            return Err(AppError::Validation(
+                "video_tour_url must be a valid https:// URL".to_string(),
                 None,
             ));
         }
@@ -100,8 +117,8 @@ fn order_clause(sort: Option<&str>) -> &'static str {
         Some("price_desc") => " ORDER BY p.price DESC, p.created_at DESC",
         Some("name_asc") => " ORDER BY p.name ASC, p.created_at DESC",
         Some("name_desc") => " ORDER BY p.name DESC, p.created_at DESC",
-        Some("popular") => " ORDER BY p.view_count DESC, p.created_at DESC",
-        _ => " ORDER BY p.created_at DESC",
+        Some("popular") => " ORDER BY CASE WHEN p.is_featured AND (p.featured_until IS NULL OR p.featured_until > NOW()) THEN 1 ELSE 0 END DESC, p.view_count DESC, p.created_at DESC",
+        _ => " ORDER BY CASE WHEN p.is_featured AND (p.featured_until IS NULL OR p.featured_until > NOW()) THEN 1 ELSE 0 END DESC, p.created_at DESC",
     }
 }
 
@@ -139,6 +156,9 @@ fn push_public_filters<'a>(qb: &mut QueryBuilder<'a, Postgres>, query: &'a Prope
     }
     if query.verified_only == Some(true) {
         qb.push(" AND p.is_verified = TRUE");
+    }
+    if query.featured_only == Some(true) {
+        qb.push(" AND p.is_featured = TRUE AND (p.featured_until IS NULL OR p.featured_until > NOW())");
     }
     if let Some(prov) = query
         .province
@@ -480,14 +500,14 @@ pub async fn create_property(
             property_size, family_size, bedrooms, bathrooms, floors, parking_spaces,
             year_built, detail, latitude, longitude, address, landmark, sub_district,
             district, province, zip_code, furniture, central_services, nearby_places,
-            first_image, outside_images, inside_images, contact_email
+            first_image, outside_images, inside_images, virtual_tour_url, video_tour_url, contact_email
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
             $8, $9, $10, $11,
             $12, $13, $14, $15, $16, $17,
             $18, $19, $20, $21, $22, $23, $24,
             $25, $26, $27, $28, $29, $30,
-            $31, $32, $33, $34
+            $31, $32, $33, $34, $35, $36
         )
         RETURNING id
         "#,
@@ -535,6 +555,18 @@ pub async fn create_property(
     .bind(first_image)
     .bind(json!(outside))
     .bind(json!(inside))
+    .bind(
+        req.virtual_tour_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .bind(
+        req.video_tour_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
     .bind(contact_email)
     .fetch_one(pool)
     .await?;
@@ -613,6 +645,20 @@ pub async fn update_property(
         .contact_email
         .filter(|s| !s.trim().is_empty())
         .unwrap_or(existing.contact_email);
+    let virtual_tour_url = match req.virtual_tour_url {
+        Some(raw) => {
+            let t = raw.trim().to_string();
+            if t.is_empty() { None } else { Some(t) }
+        }
+        None => existing.virtual_tour_url,
+    };
+    let video_tour_url = match req.video_tour_url {
+        Some(raw) => {
+            let t = raw.trim().to_string();
+            if t.is_empty() { None } else { Some(t) }
+        }
+        None => existing.video_tour_url,
+    };
 
     sqlx::query(
         r#"
@@ -625,8 +671,8 @@ pub async fn update_property(
             address = $21, landmark = $22, sub_district = $23, district = $24,
             province = $25, zip_code = $26, furniture = $27, central_services = $28,
             nearby_places = $29, first_image = $30, outside_images = $31,
-            inside_images = $32, contact_email = $33
-        WHERE id = $34
+            inside_images = $32, virtual_tour_url = $33, video_tour_url = $34, contact_email = $35
+        WHERE id = $36
         "#,
     )
     .bind(req.name.trim())
@@ -688,6 +734,8 @@ pub async fn update_property(
     .bind(first_image)
     .bind(json!(outside))
     .bind(json!(inside))
+    .bind(virtual_tour_url)
+    .bind(video_tour_url)
     .bind(contact_email)
     .bind(id)
     .execute(pool)
@@ -699,6 +747,56 @@ pub async fn update_property(
         notification_service::notify_price_drop(pool, mailer, &dto, old_price).await;
     }
     Ok(dto)
+}
+
+pub async fn boost_property_owner(
+    pool: &PgPool,
+    id: Uuid,
+    user_id: Uuid,
+    role: &str,
+    enable: bool,
+    days: Option<i64>,
+) -> AppResult<PropertyDto> {
+    let existing = ensure_owner(pool, id, user_id).await?;
+    if !enable {
+        sqlx::query("UPDATE properties SET is_featured = FALSE, featured_until = NULL WHERE id = $1")
+            .bind(id)
+            .execute(pool)
+            .await?;
+    } else {
+        if existing.status == 4 {
+            return Err(AppError::BadRequest(
+                "Private listings cannot be featured".to_string(),
+            ));
+        }
+        if role != "admin" {
+            let active_count: i64 = sqlx::query_scalar(
+                r#"
+                SELECT COUNT(*) FROM properties
+                WHERE owner_id = $1 AND id != $2 AND is_featured = TRUE
+                  AND (featured_until IS NULL OR featured_until > NOW())
+                "#,
+            )
+            .bind(user_id)
+            .bind(id)
+            .fetch_one(pool)
+            .await?;
+            if active_count >= 2 {
+                return Err(AppError::BadRequest(
+                    "Maximum of 2 active featured listings allowed per owner".to_string(),
+                ));
+            }
+        }
+        let d = days.unwrap_or(7).clamp(1, if role == "admin" { 365 } else { 7 });
+        let until = chrono::Utc::now() + chrono::Duration::days(d);
+        sqlx::query("UPDATE properties SET is_featured = TRUE, featured_until = $1 WHERE id = $2")
+            .bind(until)
+            .bind(id)
+            .execute(pool)
+            .await?;
+    }
+    let updated = fetch_by_id_raw(pool, id, Some(user_id)).await?;
+    Ok(PropertyDto::from(updated))
 }
 
 pub async fn update_status(

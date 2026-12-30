@@ -113,3 +113,65 @@ pub async fn mark_all_notifications_read(
         reset_token: None,
     })))
 }
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/notifications/devices",
+    tag = "Alerts",
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Registered push devices", body = ApiResponse<Vec<crate::models::chat::PushSubscriptionItem>>))
+)]
+pub async fn list_push_devices(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<ApiResponse<Vec<crate::models::chat::PushSubscriptionItem>>>> {
+    let items = notification_service::list_push_devices(&state.pool, user.id).await?;
+    Ok(Json(ApiResponse::new(items)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/notifications/devices",
+    tag = "Alerts",
+    security(("bearer_auth" = [])),
+    request_body = crate::dto::chat::RegisterPushDeviceRequest,
+    responses((status = 201, description = "Push device registered", body = ApiResponse<crate::models::chat::PushSubscriptionItem>))
+)]
+pub async fn register_push_device(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(req): Json<crate::dto::chat::RegisterPushDeviceRequest>,
+) -> AppResult<(StatusCode, Json<ApiResponse<crate::models::chat::PushSubscriptionItem>>)> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let item = notification_service::register_push_device(
+        &state.pool,
+        user.id,
+        &req.platform,
+        &req.endpoint_or_token,
+        req.p256dh.as_deref(),
+        req.auth_secret.as_deref(),
+        req.enabled.unwrap_or(true),
+    )
+    .await?;
+    Ok((StatusCode::CREATED, Json(ApiResponse::new(item))))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/notifications/devices/{id}",
+    tag = "Alerts",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Push device subscription UUID")),
+    responses((status = 200, description = "Push device deleted", body = ApiResponse<MessageResponse>))
+)]
+pub async fn delete_push_device(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<ApiResponse<MessageResponse>>> {
+    notification_service::delete_push_device(&state.pool, user.id, id).await?;
+    Ok(Json(ApiResponse::new(MessageResponse {
+        message: "Push device removed".to_string(),
+        reset_token: None,
+    })))
+}

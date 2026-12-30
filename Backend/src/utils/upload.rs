@@ -35,6 +35,7 @@ pub fn sanitize_category(raw: Option<&str>) -> &'static str {
     match raw.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
         Some("inside") => "inside",
         Some("avatars") | Some("avatar") => "avatars",
+        Some("chat") => "chat",
         _ => "outside",
     }
 }
@@ -64,7 +65,7 @@ pub fn is_safe_upload_url(url: &str) -> bool {
     let (Some(cat), Some(file), None) = (parts.next(), parts.next(), parts.next()) else {
         return false;
     };
-    matches!(cat, "outside" | "inside" | "avatars" | "seed") && is_safe_segment(file)
+    matches!(cat, "outside" | "inside" | "avatars" | "seed" | "chat") && is_safe_segment(file)
 }
 
 /// Allows safe local `/uploads/...`, `/images/...`, or clean `https://` image URLs only.
@@ -92,6 +93,28 @@ pub fn is_safe_image_url(url: &str) -> bool {
         return !rest.is_empty() && !rest.starts_with('/') && !rest.contains("..");
     }
     false
+}
+
+/// Validates virtual/video tour links (HTTPS URLs only, no traversal or injection chars).
+pub fn is_safe_tour_url(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed.is_empty() || trimmed.len() > 500 {
+        return false;
+    }
+    if trimmed
+        .bytes()
+        .any(|b| b <= 0x20 || b == b'<' || b == b'>' || b == b'"' || b == b'\'' || b == b'\\')
+    {
+        return false;
+    }
+    let Some(rest) = trimmed.strip_prefix("https://") else {
+        return false;
+    };
+    if rest.is_empty() || rest.starts_with('/') || rest.contains("..") {
+        return false;
+    }
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !host.is_empty() && host.contains('.') && !host.starts_with('.') && !host.ends_with('.')
 }
 
 fn encode_optimized(img: &DynamicImage, keep_png: bool) -> Result<(Vec<u8>, &'static str), String> {
@@ -264,6 +287,7 @@ mod tests {
     fn sanitizes_upload_category() {
         assert_eq!(sanitize_category(Some("inside")), "inside");
         assert_eq!(sanitize_category(Some("avatar")), "avatars");
+        assert_eq!(sanitize_category(Some("chat")), "chat");
         assert_eq!(sanitize_category(Some("../evil")), "outside");
         assert_eq!(sanitize_category(None), "outside");
     }
@@ -271,6 +295,7 @@ mod tests {
     #[test]
     fn validates_safe_upload_and_image_urls() {
         assert!(is_safe_upload_url("/uploads/outside/abc-123.jpg"));
+        assert!(is_safe_upload_url("/uploads/chat/floorplan-1.png"));
         assert!(is_safe_upload_url("/uploads/seed/house-1.jpg"));
         assert!(!is_safe_upload_url("/uploads//tmp/canary.txt"));
         assert!(!is_safe_upload_url("/uploads/outside/../seed/a.jpg"));
@@ -280,6 +305,16 @@ mod tests {
         assert!(!is_safe_image_url("javascript:alert(1)"));
         assert!(!is_safe_image_url("data:image/svg+xml,<svg/>"));
         assert!(!is_safe_image_url("http://evil.com/a.jpg"));
+    }
+
+    #[test]
+    fn validates_safe_tour_urls() {
+        assert!(is_safe_tour_url("https://www.youtube.com/watch?v=abc123"));
+        assert!(is_safe_tour_url("https://my.matterport.com/show/?m=xyz"));
+        assert!(!is_safe_tour_url("http://www.youtube.com/watch?v=abc"));
+        assert!(!is_safe_tour_url("javascript:alert(1)"));
+        assert!(!is_safe_tour_url("https://example.com/../bad"));
+        assert!(!is_safe_tour_url("https://bad<script>.com/x"));
     }
 
     #[test]

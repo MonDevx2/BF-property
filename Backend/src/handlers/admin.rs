@@ -212,3 +212,97 @@ pub async fn list_audit_logs(
     let data = admin_service::list_audit_logs(&state.pool, query.limit.unwrap_or(50)).await?;
     Ok(Json(ApiResponse::new(data)))
 }
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/admin/properties/{id}/feature",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Property UUID")),
+    request_body = crate::dto::admin::FeaturePropertyRequest,
+    responses((status = 200, description = "Featured flag updated", body = ApiResponse<AdminPropertyItem>))
+)]
+pub async fn feature_property(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<crate::dto::admin::FeaturePropertyRequest>,
+) -> AppResult<Json<ApiResponse<AdminPropertyItem>>> {
+    let data = admin_service::set_property_featured(
+        &state.pool,
+        admin.id,
+        &admin.email,
+        id,
+        req.is_featured,
+        req.days,
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/admin/users/{id}/verify-agent",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "User UUID")),
+    request_body = crate::dto::admin::VerifyAgentRequest,
+    responses((status = 200, description = "Verified agent flag updated", body = ApiResponse<AdminUserItem>))
+)]
+pub async fn verify_agent(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<crate::dto::admin::VerifyAgentRequest>,
+) -> AppResult<Json<ApiResponse<AdminUserItem>>> {
+    let data = admin_service::set_agent_verified(
+        &state.pool,
+        admin.id,
+        &admin.email,
+        id,
+        req.is_verified_agent,
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/chat-reports",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "Chat abuse reports", body = ApiResponse<Vec<crate::models::chat::ChatReportItem>>))
+)]
+pub async fn list_chat_reports(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> AppResult<Json<ApiResponse<Vec<crate::models::chat::ChatReportItem>>>> {
+    let items = crate::services::chat_service::list_chat_reports_admin(&state.pool).await?;
+    Ok(Json(ApiResponse::new(items)))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/admin/chat-reports/{id}",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Chat report UUID")),
+    request_body = crate::dto::admin::UpdateChatReportRequest,
+    responses((status = 200, description = "Chat report updated", body = ApiResponse<crate::models::chat::ChatReportItem>))
+)]
+pub async fn update_chat_report(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<crate::dto::admin::UpdateChatReportRequest>,
+) -> AppResult<Json<ApiResponse<crate::models::chat::ChatReportItem>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let item = crate::services::chat_service::update_chat_report_admin(
+        &state.pool,
+        id,
+        &req.status,
+        req.admin_note.as_deref(),
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(item)))
+}

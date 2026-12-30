@@ -2,20 +2,21 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, Trash2 } from 'lucide-react';
+import { BadgeCheck, Sparkles, Trash2 } from 'lucide-react';
 import type {
   AdminOverview,
   AdminPropertyItem,
   AdminReportItem,
   AdminUserItem,
   ApiResponse,
+  ChatReportItem,
   PaginatedResponse,
   SystemStatus,
 } from '@/lib/types';
 import { useApp } from './AppShell';
 import { apiProxy } from '@/lib/api-client';
 
-type TabKey = 'overview' | 'properties' | 'reports' | 'users' | 'settings';
+type TabKey = 'overview' | 'properties' | 'reports' | 'chatReports' | 'users' | 'settings';
 
 export function AdminClient({
   initialOverview,
@@ -29,6 +30,7 @@ export function AdminClient({
   const [overview, setOverview] = useState(initialOverview);
   const [properties, setProperties] = useState<AdminPropertyItem[]>([]);
   const [reports, setReports] = useState<AdminReportItem[]>([]);
+  const [chatReports, setChatReports] = useState<ChatReportItem[]>([]);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [maintenance, setMaintenance] = useState(initialStatus.maintenance);
   const [annActive, setAnnActive] = useState(initialStatus.announcement.active);
@@ -48,6 +50,9 @@ export function AdminClient({
       } else if (t === 'reports') {
         const res = await apiProxy<ApiResponse<AdminReportItem[]>>('admin/reports');
         setReports(res.data);
+      } else if (t === 'chatReports') {
+        const res = await apiProxy<ApiResponse<ChatReportItem[]>>('admin/chat-reports');
+        setChatReports(res.data);
       } else if (t === 'users') {
         const res = await apiProxy<PaginatedResponse<AdminUserItem>>(
           `admin/users?limit=50${search ? `&search=${encodeURIComponent(search)}` : ''}`
@@ -68,6 +73,19 @@ export function AdminClient({
       const res = await apiProxy<ApiResponse<AdminPropertyItem>>(`admin/properties/${p.id}/verify`, {
         method: 'PATCH',
         body: JSON.stringify({ is_verified: !p.is_verified }),
+      });
+      setProperties((prev) => prev.map((row) => (row.id === p.id ? res.data : row)));
+      toast(dict.saveChanges, 'success');
+    } catch {
+      toast(dict.contactError, 'error');
+    }
+  };
+
+  const toggleFeature = async (p: AdminPropertyItem) => {
+    try {
+      const res = await apiProxy<ApiResponse<AdminPropertyItem>>(`admin/properties/${p.id}/feature`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_featured: !p.is_featured, days: 30 }),
       });
       setProperties((prev) => prev.map((row) => (row.id === p.id ? res.data : row)));
       toast(dict.saveChanges, 'success');
@@ -99,12 +117,38 @@ export function AdminClient({
     }
   };
 
+  const updateChatReport = async (id: string, status: 'resolved' | 'dismissed' | 'reviewed') => {
+    try {
+      await apiProxy(`admin/chat-reports/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      setChatReports((prev) => prev.map((r) => (r.id === id ? { ...r, status } : r)));
+      toast(dict.saveChanges, 'success');
+    } catch {
+      toast(dict.contactError, 'error');
+    }
+  };
+
   const toggleRole = async (u: AdminUserItem) => {
     const nextRole = u.role === 'admin' ? 'user' : 'admin';
     try {
       const res = await apiProxy<ApiResponse<AdminUserItem>>(`admin/users/${u.id}/role`, {
         method: 'PATCH',
         body: JSON.stringify({ role: nextRole }),
+      });
+      setUsers((prev) => prev.map((row) => (row.id === u.id ? res.data : row)));
+      toast(dict.saveChanges, 'success');
+    } catch {
+      toast(dict.contactError, 'error');
+    }
+  };
+
+  const toggleVerifyAgent = async (u: AdminUserItem) => {
+    try {
+      const res = await apiProxy<ApiResponse<AdminUserItem>>(`admin/users/${u.id}/verify-agent`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_verified_agent: !u.is_verified_agent }),
       });
       setUsers((prev) => prev.map((row) => (row.id === u.id ? res.data : row)));
       toast(dict.saveChanges, 'success');
@@ -134,6 +178,7 @@ export function AdminClient({
     { key: 'overview', label: dict.adminOverview },
     { key: 'properties', label: dict.adminProperties },
     { key: 'reports', label: `${dict.adminReports} (${overview.open_reports})` },
+    { key: 'chatReports', label: dict.adminChatReports },
     { key: 'users', label: dict.adminUsers },
     { key: 'settings', label: dict.adminSettings },
   ];
@@ -179,13 +224,14 @@ export function AdminClient({
             <input className="input" style={{ maxWidth: 280 }} placeholder={dict.searchKeywordPlaceholder} value={search} onChange={(e) => setSearch(e.target.value)} />
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => void loadTab('properties')}>{dict.searchButton}</button>
           </div>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 700 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
             <thead>
               <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border)' }}>
                 <th style={{ padding: '0.6rem' }}>{dict.listingTitle}</th>
                 <th style={{ padding: '0.6rem' }}>{dict.intentAll}</th>
                 <th style={{ padding: '0.6rem' }}>{dict.searchProvinceLabel}</th>
                 <th style={{ padding: '0.6rem' }}>{dict.verifiedBadge}</th>
+                <th style={{ padding: '0.6rem' }}>{dict.featuredBadge}</th>
                 <th style={{ padding: '0.6rem' }}>{dict.adminReports}</th>
                 <th style={{ padding: '0.6rem' }} />
               </tr>
@@ -202,6 +248,11 @@ export function AdminClient({
                   <td style={{ padding: '0.6rem' }}>
                     <button type="button" className={`btn btn-sm ${p.is_verified ? 'btn-primary' : 'btn-secondary'}`} onClick={() => void toggleVerify(p)}>
                       <BadgeCheck size={14} /> {p.is_verified ? dict.verifiedBadge : dict.toggleVerified}
+                    </button>
+                  </td>
+                  <td style={{ padding: '0.6rem' }}>
+                    <button type="button" className={`btn btn-sm ${p.is_featured ? 'btn-accent' : 'btn-secondary'}`} onClick={() => void toggleFeature(p)}>
+                      <Sparkles size={14} /> {p.is_featured ? dict.featuredBadge : dict.toggleFeatured}
                     </button>
                   </td>
                   <td style={{ padding: '0.6rem' }}>{p.open_reports}</td>
@@ -241,14 +292,39 @@ export function AdminClient({
         </div>
       ) : null}
 
+      {tab === 'chatReports' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          {chatReports.length === 0 ? (
+            <div className="empty-state">{dict.emptyNotifications}</div>
+          ) : (
+            chatReports.map((r) => (
+              <div key={r.id} className="card" style={{ padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <div>
+                  <strong>{r.reported_user_name}</strong>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                    By {r.reporter_name} · Reason: <strong>{r.reason}</strong> · Status: <strong>{r.status}</strong>
+                  </div>
+                  {r.details ? <p style={{ margin: '0.35rem 0 0' }}>{r.details}</p> : null}
+                </div>
+                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => void updateChatReport(r.id, 'resolved')}>Resolve</button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => void updateChatReport(r.id, 'dismissed')}>Dismiss</button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      ) : null}
+
       {tab === 'users' ? (
         <div className="card" style={{ padding: '1rem', overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
             <thead>
               <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border)' }}>
                 <th style={{ padding: '0.6rem' }}>{dict.displayName}</th>
                 <th style={{ padding: '0.6rem' }}>{dict.contactEmail}</th>
                 <th style={{ padding: '0.6rem' }}>Role</th>
+                <th style={{ padding: '0.6rem' }}>{dict.verifiedAgent}</th>
                 <th style={{ padding: '0.6rem' }}>{dict.totalListings}</th>
                 <th style={{ padding: '0.6rem' }} />
               </tr>
@@ -259,6 +335,15 @@ export function AdminClient({
                   <td style={{ padding: '0.6rem', fontWeight: 600 }}>{u.display_name}</td>
                   <td style={{ padding: '0.6rem' }}>{u.email}</td>
                   <td style={{ padding: '0.6rem' }}><span className="badge badge-type">{u.role}</span></td>
+                  <td style={{ padding: '0.6rem' }}>
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${u.is_verified_agent ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => void toggleVerifyAgent(u)}
+                    >
+                      <BadgeCheck size={14} /> {u.is_verified_agent ? dict.verifiedAgent : dict.verifyAgentBtn}
+                    </button>
+                  </td>
                   <td style={{ padding: '0.6rem' }}>{u.listing_count}</td>
                   <td style={{ padding: '0.6rem' }}>
                     {user?.id !== u.id ? (

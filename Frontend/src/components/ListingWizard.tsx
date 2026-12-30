@@ -58,6 +58,10 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
   const [nearbyPlaces, setNearbyPlaces] = useState<NearbyPlace[]>(initialProperty?.nearby_places ?? []);
   const [outsideImages, setOutsideImages] = useState<ImageItem[]>(initialProperty?.outside_images ?? []);
   const [insideImages, setInsideImages] = useState<ImageItem[]>(initialProperty?.inside_images ?? []);
+  const [virtualTourUrl, setVirtualTourUrl] = useState(initialProperty?.virtual_tour_url ?? '');
+  const [videoTourUrl, setVideoTourUrl] = useState(initialProperty?.video_tour_url ?? '');
+  const [estimateRange, setEstimateRange] = useState<{ min: number; mid: number; max: number; count: number } | null>(null);
+  const [estimating, setEstimating] = useState(false);
   const [uploadingOut, setUploadingOut] = useState(false);
   const [uploadingIn, setUploadingIn] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -101,6 +105,39 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
     );
   };
 
+  const handleEstimatePrice = async () => {
+    const sizeNum = Number(propertySize);
+    if (!sizeNum || sizeNum <= 0) {
+      toast(dict.propertySize, 'info');
+      return;
+    }
+    setEstimating(true);
+    try {
+      const qs = new URLSearchParams({
+        province,
+        district: district.trim(),
+        property_type: String(propertyType),
+        listing_intent: listingIntent,
+        property_size: String(sizeNum),
+      });
+      const res = await apiProxy<ApiResponse<import('@/lib/types').PriceEstimateResponse>>(
+        `reference/price-estimate?${qs.toString()}`
+      );
+      if (res?.data) {
+        setEstimateRange({
+          min: res.data.estimated_min_price,
+          mid: res.data.estimated_mid_price,
+          max: res.data.estimated_max_price,
+          count: res.data.comparable_count,
+        });
+      }
+    } catch {
+      toast(dict.contactError, 'error');
+    } finally {
+      setEstimating(false);
+    }
+  };
+
   const handlePublish = async () => {
     if (name.trim().length < 3 || Number(price) < 0 || Number(propertySize) <= 0) {
       setError('Please fill in name, valid price, and positive property size.');
@@ -141,6 +178,8 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
         nearby_places: nearbyPlaces.filter((n) => n.name.trim()),
         outside_images: outsideImages,
         inside_images: insideImages,
+        virtual_tour_url: virtualTourUrl.trim() || null,
+        video_tour_url: videoTourUrl.trim() || null,
         contact_email: initialProperty?.contact_email ?? user?.email,
       };
       const res = isEdit
@@ -308,6 +347,45 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
             <label className="field">
               <span className="field-label">{dict.yearBuilt}</span>
               <input className="input" type="number" min={1900} max={2100} value={yearBuilt} onChange={(e) => setYearBuilt(e.target.value)} />
+            </label>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap', padding: '0.75rem 0.9rem', background: 'var(--surface-alt)', borderRadius: 10 }}>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={estimating} onClick={() => void handleEstimatePrice()}>
+              {estimating ? dict.loading : dict.estimatePriceBtn}
+            </button>
+            {estimateRange ? (
+              <span style={{ fontSize: '0.88rem', color: 'var(--text)' }}>
+                {dict.marketFairRange}:{' '}
+                <strong>
+                  {formatPrice(estimateRange.min, currency, locale, exchangeRates.rates)} –{' '}
+                  {formatPrice(estimateRange.max, currency, locale, exchangeRates.rates)}
+                </strong>{' '}
+                ({dict.marketSamples} {estimateRange.count})
+              </span>
+            ) : null}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.85rem' }}>
+            <label className="field">
+              <span className="field-label">{dict.virtualTourUrlLabel}</span>
+              <input
+                className="input"
+                type="url"
+                placeholder="https://my.matterport.com/show/?m=..."
+                value={virtualTourUrl}
+                onChange={(e) => setVirtualTourUrl(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">{dict.videoTourUrlLabel}</span>
+              <input
+                className="input"
+                type="url"
+                placeholder="https://www.youtube.com/watch?v=..."
+                value={videoTourUrl}
+                onChange={(e) => setVideoTourUrl(e.target.value)}
+              />
             </label>
           </div>
 

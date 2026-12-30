@@ -18,6 +18,7 @@ export const ALLOWED_PROXY_PREFIXES = new Set([
   'admin',
   'auth',
   'system',
+  'agents',
 ]);
 
 export function validateProxyPath(segments: string[]): string | null {

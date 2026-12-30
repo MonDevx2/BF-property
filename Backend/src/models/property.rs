@@ -32,6 +32,10 @@ pub struct PropertyRow {
     pub rent_deposit: Option<i64>,
     pub min_lease_months: Option<i32>,
     pub is_verified: bool,
+    pub is_featured: bool,
+    pub featured_until: Option<DateTime<Utc>>,
+    pub virtual_tour_url: Option<String>,
+    pub video_tour_url: Option<String>,
     pub last_price: Option<i64>,
     pub property_size: f64,
     pub family_size: i16,
@@ -78,6 +82,10 @@ pub struct PropertyDto {
     pub rent_deposit: Option<i64>,
     pub min_lease_months: Option<i32>,
     pub is_verified: bool,
+    pub is_featured: bool,
+    pub featured_until: Option<DateTime<Utc>>,
+    pub virtual_tour_url: Option<String>,
+    pub video_tour_url: Option<String>,
     pub last_price: Option<i64>,
     pub property_size: f64,
     pub price_per_unit: f64,
@@ -126,6 +134,8 @@ impl From<PropertyRow> for PropertyDto {
             serde_json::from_value(r.outside_images).unwrap_or_default();
         let inside_images: Vec<ImageItem> =
             serde_json::from_value(r.inside_images).unwrap_or_default();
+        let active_featured =
+            r.is_featured && r.featured_until.map(|t| t > Utc::now()).unwrap_or(true);
 
         Self {
             id: r.id,
@@ -141,6 +151,10 @@ impl From<PropertyRow> for PropertyDto {
             rent_deposit: r.rent_deposit,
             min_lease_months: r.min_lease_months,
             is_verified: r.is_verified,
+            is_featured: active_featured,
+            featured_until: r.featured_until,
+            virtual_tour_url: r.virtual_tour_url,
+            video_tour_url: r.video_tour_url,
             last_price: r.last_price,
             property_size: r.property_size,
             price_per_unit,

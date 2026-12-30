@@ -49,6 +49,11 @@ export interface UserProfile {
   birthday: string | null;
   role: string;
   email_verified_at?: string | null;
+  bio?: string | null;
+  agency_name?: string | null;
+  license_no?: string | null;
+  is_verified_agent?: boolean;
+  response_rate?: number;
   last_sign_in_at: string | null;
   created_at: string;
   favorite_ids: string[];
@@ -68,6 +73,10 @@ export interface Property {
   rent_deposit?: number | null;
   min_lease_months?: number | null;
   is_verified?: boolean;
+  is_featured?: boolean;
+  featured_until?: string | null;
+  virtual_tour_url?: string | null;
+  video_tour_url?: string | null;
   last_price?: number | null;
   property_size: number;
   price_per_unit: number;
@@ -203,6 +212,8 @@ export interface AdminUserItem {
   phone: string | null;
   role: string;
   email_verified_at: string | null;
+  is_verified_agent?: boolean;
+  agency_name?: string | null;
   last_sign_in_at: string | null;
   created_at: string;
   listing_count: number;
@@ -218,6 +229,8 @@ export interface AdminPropertyItem {
   price: number;
   province: string;
   is_verified: boolean;
+  is_featured?: boolean;
+  featured_until?: string | null;
   view_count: number;
   owner_name: string;
   owner_email: string;
@@ -241,6 +254,22 @@ export interface AdminReportItem {
   updated_at: string;
 }
 
+export interface ChatReportItem {
+  id: string;
+  room_id: string;
+  reporter_id: string;
+  reporter_name: string;
+  reported_user_id: string;
+  reported_user_name: string;
+  message_id: string | null;
+  reason: string;
+  details: string;
+  status: 'open' | 'reviewed' | 'resolved' | 'dismissed';
+  admin_note: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface SystemStatus {
   maintenance: boolean;
   announcement: {
@@ -254,6 +283,7 @@ export interface SearchFiltersState {
   property_type?: string;
   listing_intent?: string;
   verified_only?: string;
+  featured_only?: string;
   province?: string;
   min_price?: string;
   max_price?: string;
@@ -274,6 +304,21 @@ export interface SearchFiltersState {
   limit?: string;
 }
 
+export type ChatMessageType = 'text' | 'image' | 'location' | 'viewing_card';
+
+export interface ChatMessageMetadata {
+  image_url?: string;
+  thumbnail_url?: string;
+  latitude?: number;
+  longitude?: number;
+  label?: string;
+  viewing_date?: string;
+  viewing_time?: string;
+  status?: 'pending' | 'confirmed' | 'declined' | 'completed';
+  note?: string;
+  [key: string]: unknown;
+}
+
 export interface ChatRoomSummary {
   id: string;
   property_id: string;
@@ -289,6 +334,8 @@ export interface ChatRoomSummary {
   counterpart_avatar: string | null;
   counterpart_role: 'buyer' | 'seller';
   counterpart_online: boolean;
+  is_blocked_by_me?: boolean;
+  is_blocked_by_counterpart?: boolean;
   last_message_preview: string;
   last_message_at: string;
   unread_count: number;
@@ -301,6 +348,8 @@ export interface ChatMessage {
   sender_id: string;
   sender_name: string;
   body: string;
+  message_type?: ChatMessageType;
+  metadata?: ChatMessageMetadata;
   read_at: string | null;
   created_at: string;
 }
@@ -309,3 +358,76 @@ export interface ChatRoomsListResponse {
   rooms: ChatRoomSummary[];
   total_unread: number;
 }
+
+export interface PushSubscriptionItem {
+  id: string;
+  user_id: string;
+  platform: string;
+  endpoint_or_token: string;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentSummary {
+  id: string;
+  display_name: string;
+  photo_url: string | null;
+  bio: string;
+  agency_name: string | null;
+  license_no: string | null;
+  is_verified_agent: boolean;
+  response_rate: number;
+  listing_count: number;
+  verified_listings: number;
+  total_views: number;
+  member_since: string;
+}
+
+export interface AgentProfileStats {
+  total_listings: number;
+  verified_listings: number;
+  featured_listings: number;
+  total_views: number;
+  avg_price: number;
+}
+
+export interface AgentProfileResponse {
+  agent: AgentSummary;
+  stats: AgentProfileStats;
+  properties: Property[];
+}
+
+export interface MarketStatsResponse {
+  property_id: string;
+  listing_intent: string;
+  property_type: number;
+  province: string;
+  district: string;
+  property_price_per_unit: number;
+  district_avg_per_unit: number;
+  province_avg_per_unit: number;
+  area_avg_per_unit: number;
+  comparable_count: number;
+  diff_percent_vs_area: number;
+  price_position: 'below_market' | 'fair_market' | 'above_market' | string;
+  estimated_min_price: number;
+  estimated_mid_price: number;
+  estimated_max_price: number;
+  used_fallback: boolean;
+}
+
+export interface PriceEstimateResponse {
+  province: string;
+  district: string;
+  property_type: number;
+  listing_intent: string;
+  property_size: number;
+  avg_price_per_unit: number;
+  comparable_count: number;
+  estimated_min_price: number;
+  estimated_mid_price: number;
+  estimated_max_price: number;
+  used_fallback: boolean;
+}
+

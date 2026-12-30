@@ -74,6 +74,10 @@ pub struct CreatePropertyRequest {
     pub first_image: Option<String>,
     pub outside_images: Option<Vec<ImageItem>>,
     pub inside_images: Option<Vec<ImageItem>>,
+    #[validate(length(max = 500))]
+    pub virtual_tour_url: Option<String>,
+    #[validate(length(max = 500))]
+    pub video_tour_url: Option<String>,
     #[validate(email(message = "Invalid contact email"))]
     pub contact_email: Option<String>,
 }
@@ -91,12 +95,19 @@ pub struct UpdatePropertyStatusRequest {
     pub status: i16,
 }
 
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct BoostPropertyRequest {
+    pub is_featured: bool,
+    pub days: Option<i64>,
+}
+
 #[derive(Debug, Clone, Default, Deserialize, IntoParams)]
 pub struct PropertyListQuery {
     pub q: Option<String>,
     pub property_type: Option<i16>,
     pub listing_intent: Option<String>,
     pub verified_only: Option<bool>,
+    pub featured_only: Option<bool>,
     pub province: Option<String>,
     pub min_price: Option<i64>,
     pub max_price: Option<i64>,
@@ -212,6 +223,8 @@ mod tests {
             first_image: None,
             outside_images: None,
             inside_images: None,
+            virtual_tour_url: None,
+            video_tour_url: None,
             contact_email: Some("invalid".into()),
         };
         let errs = bad.validate().unwrap_err();

@@ -294,3 +294,33 @@ npm run build
   - **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **29/29 passed** · `next build` **30 routes clean**
   - **Live Verification**: `test_live_chat_ws.py` **12/12 passed** (รวม tunnel ผ่าน `:8090` proxy) · `run_live_pentest.py` **36/36 passed**
 
+---
+
+## 14. Rich Chat Upgrades, Agent Profiles, Market Benchmark, 360° Tour & Dynamic OG PNG (v2.3)
+
+### 14.1 Database Migration (`20260105000005_v2_3_chat_and_growth.sql`)
+- ขยาย `chat_messages`: เพิ่ม `message_type` (`'text' | 'image' | 'location' | 'viewing_card'`), `metadata JSONB`
+- เพิ่ม 3 ตารางใหม่: `user_blocks` (`PK (blocker_id, blocked_id)`), `chat_reports` (พร้อม trigger `trg_chat_reports_updated_at`), `push_subscriptions` (จำกัดสูงสุด 10 devices/user + trigger)
+- ขยาย `users`: `bio`, `agency_name`, `license_no`, `is_verified_agent`, `response_rate`
+- ขยาย `properties`: `is_featured`, `featured_until`, `virtual_tour_url`, `video_tour_url` + indexes สำหรับ Featured sort และ filter
+- Demo seed (`Backend/src/db.rs`): ตั้ง `demo@bf-property.com` เป็น `is_verified_agent = TRUE` (`BF Premier Realty` / `TH-RE-2026-0881`), ตั้ง `grand-residence-sukhumvit` และ `thonglor-sky-loft-for-rent` เป็น Featured 60 วัน และเพิ่มการ์ดนัดชมตัวอย่าง (`viewing_card`) ในห้องแชทเดโมแบบ idempotent
+
+### 14.2 v2.3 API & WebSocket Extensions (`OpenAPI 2.3.0`)
+- **Rich Chat**: `GET /chat/rooms/{id}/messages?q=` (uses `escape_like_pattern`), `POST /chat/rooms/{id}/messages` (`validate_rich_message` caps `metadata` ≤ 2048 B, checks `is_safe_upload_url`), `PATCH /chat/rooms/{id}/messages/{msg_id}/viewing` (self-confirm → `403`, broadcasts WS `message_updated`), `GET/POST/DELETE /chat/blocks`, `POST /chat/rooms/{id}/report`
+- **Push Devices**: `GET/POST /notifications/devices`, `DELETE /notifications/devices/{id}`
+- **Agents & Market**: `GET /agents` (zero PII/email projection), `GET /agents/{id}`, `GET /properties/{id_or_slug}/market-stats`, `GET /reference/price-estimate`, `POST /properties/{id}/boost` (max 2 active boosts for standard users)
+- **Admin Moderation**: `PATCH /admin/properties/{id}/feature`, `PATCH /admin/users/{id}/verify-agent`, `GET/PATCH /admin/chat-reports`
+- **Tour URLs & Uploads**: เพิ่ม `'chat'` category ใน `sanitize_category` / `is_safe_upload_url` และเพิ่ม `is_safe_tour_url()` (HTTPS เท่านั้น, ป้องกัน traversal/injection)
+
+### 14.3 Next.js Web Hardening & Dynamic OG Image (`next/og`)
+- `next.config.ts`: เพิ่ม `frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://my.matterport.com https://kuula.co` ใน CSP
+- `src/lib/bff-helpers.ts`: เพิ่ม `'agents'` ใน `ALLOWED_PROXY_PREFIXES`
+- `src/lib/property-helpers.ts`: อนุญาต `chat` ใน `/uploads/` regex และเพิ่ม `isSafeExternalHttps()` / `getSafeTourEmbedUrl()` (แปลง YouTube watch/`youtu.be` เป็น `youtube-nocookie.com/embed/...` และปฏิเสธ `javascript:` / `http://` / host แปลกปลอม)
+- `src/app/properties/[slug]/opengraph-image.tsx`: Node.js runtime `ImageResponse` (1200×630 PNG) โหลด `public/fonts/line-seed/LINESeedSansTH-{Regular,Bold}.ttf` ผ่าน `fs.readFileSync` เพื่อให้ Satori เรนเดอร์อักษรไทยคมชัด 100%
+
+### 14.4 ผลตรวจสอบล่าสุด v2.3
+- **Backend**: `clippy --all-targets -- -D warnings` **0 errors, 0 warnings** · `cargo test` (`bfproperty_test`) **40/40 passed** (31 unit + 3 `api_integration` + 1 `chat_realtime` + 4 `security_pentest` + 1 `v2_3_features`) · `cargo build` **clean**
+- **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **32/32 passed** (6 files) · `next build` **33 routes clean**
+- **Live Verification**: `test_live_chat_ws.py` **20/20 passed** (รวม viewing card `message_updated`, `?q=`, block/unblock, `/agents`, `/market-stats`, Dynamic OG PNG `200 image/png` 190,744 B) · `run_live_pentest.py` **36/36 passed**
+
+

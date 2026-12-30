@@ -25,6 +25,7 @@ pub struct AdminUserItem {
     pub display_name: String,
     pub phone: Option<String>,
     pub role: String,
+    pub is_verified_agent: bool,
     pub email_verified_at: Option<DateTime<Utc>>,
     pub last_sign_in_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
@@ -42,6 +43,7 @@ pub struct AdminPropertyItem {
     pub price: i64,
     pub province: String,
     pub is_verified: bool,
+    pub is_featured: bool,
     pub view_count: i64,
     pub owner_name: String,
     pub owner_email: String,
@@ -67,6 +69,25 @@ pub struct UpdateUserRoleRequest {
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct VerifyPropertyRequest {
     pub is_verified: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct FeaturePropertyRequest {
+    pub is_featured: bool,
+    pub days: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct VerifyAgentRequest {
+    pub is_verified_agent: bool,
+}
+
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct UpdateChatReportRequest {
+    #[validate(length(min = 2, max = 20))]
+    pub status: String,
+    #[validate(length(max = 500))]
+    pub admin_note: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Validate, ToSchema)]

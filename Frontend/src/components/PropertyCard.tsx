@@ -11,6 +11,7 @@ import {
   Heart,
   MapPin,
   Maximize2,
+  Sparkles,
   TrendingDown,
 } from 'lucide-react';
 import type { Property } from '@/lib/types';
@@ -85,6 +86,21 @@ export function PropertyCard({ property, onFavoriteChanged, footerActions }: Pro
         <div className={styles.topBadges}>
           <span className={`badge badge-${statusMeta.variant}`}>{statusMeta.label}</span>
           <span className="badge badge-type">{typeLabel}</span>
+          {property.is_featured ? (
+            <span
+              className="badge"
+              style={{
+                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                color: '#fff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 3,
+                boxShadow: '0 2px 6px rgba(217,119,6,0.35)',
+              }}
+            >
+              <Sparkles size={11} /> {dict.featuredBadge}
+            </span>
+          ) : null}
           {property.is_verified ? (
             <span
               className="badge"

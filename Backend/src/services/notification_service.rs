@@ -315,6 +315,96 @@ pub async fn notify_price_drop(pool: &PgPool, mailer: &Mailer, prop: &PropertyDt
     }
 }
 
+pub async fn register_push_device(
+    pool: &PgPool,
+    user_id: Uuid,
+    platform: &str,
+    endpoint_or_token: &str,
+    p256dh: Option<&str>,
+    auth_secret: Option<&str>,
+    enabled: bool,
+) -> AppResult<crate::models::chat::PushSubscriptionItem> {
+    let plat = platform.trim().to_ascii_lowercase();
+    if !matches!(plat.as_str(), "web" | "android" | "ios") {
+        return Err(AppError::Validation(
+            "platform must be web, android, or ios".to_string(),
+            None,
+        ));
+    }
+    let endpoint = endpoint_or_token.trim();
+    if endpoint.len() < 5 || endpoint.len() > 1000 {
+        return Err(AppError::Validation(
+            "endpoint_or_token must be 5-1000 characters".to_string(),
+            None,
+        ));
+    }
+
+    let count: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM push_subscriptions WHERE user_id = $1 AND endpoint_or_token != $2",
+    )
+    .bind(user_id)
+    .bind(endpoint)
+    .fetch_one(pool)
+    .await?;
+    if count >= 10 {
+        return Err(AppError::BadRequest(
+            "Maximum of 10 push devices per account".to_string(),
+        ));
+    }
+
+    let item: crate::models::chat::PushSubscriptionItem = sqlx::query_as(
+        r#"
+        INSERT INTO push_subscriptions (user_id, platform, endpoint_or_token, p256dh, auth_secret, enabled)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (user_id, endpoint_or_token) DO UPDATE
+            SET platform = EXCLUDED.platform,
+                p256dh = EXCLUDED.p256dh,
+                auth_secret = EXCLUDED.auth_secret,
+                enabled = EXCLUDED.enabled
+        RETURNING id, user_id, platform, endpoint_or_token, enabled, created_at, updated_at
+        "#,
+    )
+    .bind(user_id)
+    .bind(&plat)
+    .bind(endpoint)
+    .bind(p256dh.map(str::trim).filter(|s| !s.is_empty()))
+    .bind(auth_secret.map(str::trim).filter(|s| !s.is_empty()))
+    .bind(enabled)
+    .fetch_one(pool)
+    .await?;
+    Ok(item)
+}
+
+pub async fn list_push_devices(
+    pool: &PgPool,
+    user_id: Uuid,
+) -> AppResult<Vec<crate::models::chat::PushSubscriptionItem>> {
+    let items: Vec<crate::models::chat::PushSubscriptionItem> = sqlx::query_as(
+        r#"
+        SELECT id, user_id, platform, endpoint_or_token, enabled, created_at, updated_at
+        FROM push_subscriptions
+        WHERE user_id = $1
+        ORDER BY updated_at DESC
+        "#,
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(items)
+}
+
+pub async fn delete_push_device(pool: &PgPool, user_id: Uuid, id: Uuid) -> AppResult<()> {
+    let res = sqlx::query("DELETE FROM push_subscriptions WHERE id = $1 AND user_id = $2")
+        .bind(id)
+        .bind(user_id)
+        .execute(pool)
+        .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound("Push subscription not found".to_string()));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -335,6 +425,10 @@ mod tests {
             rent_deposit: Some(50_000),
             min_lease_months: Some(12),
             is_verified: true,
+            is_featured: false,
+            featured_until: None,
+            virtual_tour_url: None,
+            video_tour_url: None,
             last_price: None,
             property_size: 48.0,
             price_per_unit: 520.83,

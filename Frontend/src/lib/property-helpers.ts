@@ -18,7 +18,7 @@ export function resolveImageUrl(path: string | null | undefined): string {
       return FALLBACK_IMAGE;
     }
     const parts = rel.split('/');
-    if (parts.length !== 2 || !/^(outside|inside|avatars|seed)$/.test(parts[0]) || !/^[a-zA-Z0-9._-]+$/.test(parts[1])) {
+    if (parts.length !== 2 || !/^(outside|inside|avatars|seed|chat)$/.test(parts[0]) || !/^[a-zA-Z0-9._-]+$/.test(parts[1])) {
       return FALLBACK_IMAGE;
     }
     return trimmed;
@@ -67,6 +67,80 @@ export function safeJsonLd(data: unknown): string {
     .replace(/&/g, '\\u0026')
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029');
+}
+
+const ALLOWED_TOUR_EMBED_HOSTS = new Set([
+  'www.youtube-nocookie.com',
+  'www.youtube.com',
+  'player.vimeo.com',
+  'my.matterport.com',
+  'kuula.co',
+]);
+
+export function isSafeExternalHttps(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 500) return null;
+  if (/[\x00-\x20<>"'\\]/.test(trimmed)) return null;
+  if (!trimmed.startsWith('https://')) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' || !parsed.hostname.includes('.')) return null;
+    if (parsed.username || parsed.password) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+export function getSafeTourEmbedUrl(url: string | null | undefined): string | null {
+  const safe = isSafeExternalHttps(url);
+  if (!safe) return null;
+  try {
+    const parsed = new URL(safe);
+    const host = parsed.hostname.toLowerCase();
+
+    if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com') {
+      if (parsed.pathname === '/watch') {
+        const vid = parsed.searchParams.get('v');
+        if (vid && /^[a-zA-Z0-9_-]{6,20}$/.test(vid)) {
+          return `https://www.youtube-nocookie.com/embed/${vid}`;
+        }
+        return null;
+      }
+      if (parsed.pathname.startsWith('/embed/')) {
+        const vid = parsed.pathname.slice('/embed/'.length).split('/')[0];
+        if (vid && /^[a-zA-Z0-9_-]{6,20}$/.test(vid)) {
+          return `https://www.youtube-nocookie.com/embed/${vid}`;
+        }
+        return null;
+      }
+      return null;
+    }
+
+    if (host === 'youtu.be') {
+      const vid = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+      if (vid && /^[a-zA-Z0-9_-]{6,20}$/.test(vid)) {
+        return `https://www.youtube-nocookie.com/embed/${vid}`;
+      }
+      return null;
+    }
+
+    if (host === 'vimeo.com' || host === 'www.vimeo.com') {
+      const vid = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+      if (vid && /^\d{5,15}$/.test(vid)) {
+        return `https://player.vimeo.com/video/${vid}`;
+      }
+      return null;
+    }
+
+    if (ALLOWED_TOUR_EMBED_HOSTS.has(host)) {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export function getPropertyTypeLabel(type: number, locale: Locale): string {

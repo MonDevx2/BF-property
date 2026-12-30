@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BarChart3, Eye, Heart, Home, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
+import { BarChart3, Eye, Heart, Home, MessageSquare, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type { ApiResponse, ContactInquiry, OwnerAnalytics, Property } from '@/lib/types';
 import { useApp } from './AppShell';
 import { PropertyCard } from './PropertyCard';
@@ -47,6 +47,19 @@ export function MyPropertiesClient({
       toast(dict.updateStatus, 'success');
     } catch {
       toast(dict.contactError, 'error');
+    }
+  };
+
+  const handleBoostToggle = async (prop: Property) => {
+    try {
+      const res = await apiProxy<ApiResponse<Property>>(`properties/${prop.id}/boost`, {
+        method: 'POST',
+        body: JSON.stringify({ is_featured: !prop.is_featured, days: 7 }),
+      });
+      setItems((prev) => prev.map((p) => (p.id === prop.id ? res.data : p)));
+      toast(res.data.is_featured ? dict.boostedActive : dict.saveChanges, 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : dict.boostLimitHint, 'error');
     }
   };
 
@@ -198,6 +211,14 @@ export function MyPropertiesClient({
                     <option value={3}>{dict.statusSold}</option>
                     <option value={4}>{dict.statusPrivate}</option>
                   </select>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${prop.is_featured ? 'btn-accent' : 'btn-secondary'}`}
+                    onClick={() => void handleBoostToggle(prop)}
+                    title={dict.boostLimitHint}
+                  >
+                    <Sparkles size={13} /> {prop.is_featured ? dict.boostedActive : dict.boostListing}
+                  </button>
                   <Link href={`/listings/${prop.id}/edit`} className="btn btn-secondary btn-sm">
                     <Pencil size={13} /> {dict.editListing}
                   </Link>

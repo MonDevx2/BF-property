@@ -25,10 +25,11 @@ import {
   MessageCircle,
   RefreshCw,
   Share2,
+  Sparkles,
   TrendingDown,
   Users,
 } from 'lucide-react';
-import type { Property } from '@/lib/types';
+import type { MarketStatsResponse, Property } from '@/lib/types';
 import { useApp } from './AppShell';
 import { formatPrice, formatRatePill } from '@/lib/currency';
 import {
@@ -42,11 +43,19 @@ import {
 import { apiProxy } from '@/lib/api-client';
 import { ContactOwnerForm } from './ContactOwnerForm';
 import { LoanCalculator } from './LoanCalculator';
+import { MarketBenchmarkCard } from './MarketBenchmarkCard';
+import { VirtualTourViewer } from './VirtualTourViewer';
 import styles from './PropertyDetail.module.css';
 
 const LeafletMap = dynamic(() => import('./LeafletMap'), { ssr: false });
 
-export function PropertyDetailClient({ property }: { property: Property }) {
+export function PropertyDetailClient({
+  property,
+  initialMarketStats = null,
+}: {
+  property: Property;
+  initialMarketStats?: MarketStatsResponse | null;
+}) {
   const router = useRouter();
   const {
     user,
@@ -68,6 +77,7 @@ export function PropertyDetailClient({ property }: { property: Property }) {
   const [reportDetails, setReportDetails] = useState('');
   const [reporting, setReporting] = useState(false);
   const [startingChat, setStartingChat] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const handleStartChat = async () => {
     if (!user) {
@@ -176,6 +186,20 @@ export function PropertyDetailClient({ property }: { property: Property }) {
         <div className={styles.badges}>
           <span className={`badge badge-${statusMeta.variant}`}>{statusMeta.label}</span>
           <span className="badge badge-type">{typeLabel}</span>
+          {property.is_featured ? (
+            <span
+              className="badge"
+              style={{
+                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                color: '#fff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+            >
+              <Sparkles size={13} /> {dict.featuredBadge}
+            </span>
+          ) : null}
           {property.is_verified ? (
             <span className="badge" style={{ background: '#059669', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
               <BadgeCheck size={13} /> {dict.verifiedBadge}
@@ -203,7 +227,7 @@ export function PropertyDetailClient({ property }: { property: Property }) {
             <Heart size={15} fill={favorite ? '#f43f5e' : 'none'} color={favorite ? '#f43f5e' : 'currentColor'} />
             <span>{favorite ? dict.removeFromFavorite : dict.addToFavorite}</span>
           </button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={handleShare}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShareOpen(true)}>
             <Share2 size={15} />
             <span>{dict.share}</span>
           </button>
@@ -396,6 +420,19 @@ export function PropertyDetailClient({ property }: { property: Property }) {
             <LeafletMap latitude={property.latitude} longitude={property.longitude} height={340} />
           </section>
 
+          <VirtualTourViewer
+            title={property.name}
+            images={[...outside, ...inside]}
+            virtualTourUrl={property.virtual_tour_url}
+            videoTourUrl={property.video_tour_url}
+          />
+
+          <MarketBenchmarkCard
+            propertySlug={property.slug}
+            propertyType={property.property_type}
+            initialStats={initialMarketStats}
+          />
+
           {intent === 'sale' ? <LoanCalculator defaultPrice={property.price} /> : null}
         </div>
 
@@ -403,7 +440,12 @@ export function PropertyDetailClient({ property }: { property: Property }) {
           <div className={styles.sticky}>
             <div className={`card ${styles.ownerCard}`} style={{ gap: '0.65rem' }}>
               <span className={styles.muted}>{dict.contactOwnerTitle}</span>
-              <strong>{property.owner_name}</strong>
+              <Link
+                href={`/agents/${property.owner_id}`}
+                style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--primary)', textDecoration: 'none' }}
+              >
+                {property.owner_name}
+              </Link>
               <span className={styles.muted}>{property.contact_email}</span>
               <button
                 type="button"
@@ -417,11 +459,39 @@ export function PropertyDetailClient({ property }: { property: Property }) {
                   {user?.id === property.owner_id ? dict.navChat : dict.chatWithSeller}
                 </span>
               </button>
+              <Link
+                href={`/agents/${property.owner_id}`}
+                className="btn btn-secondary btn-sm"
+                style={{ width: '100%' }}
+              >
+                <Users size={14} /> {dict.agentsTitle}
+              </Link>
             </div>
             <ContactOwnerForm propertyId={property.id} />
           </div>
         </aside>
       </div>
+
+      {shareOpen ? (
+        <div className="modal-backdrop" onClick={() => setShareOpen(false)}>
+          <div className="modal-card" style={{ maxWidth: 640, display: 'flex', flexDirection: 'column', gap: '0.85rem' }} onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: 0 }}>{dict.shareOgCard}</h3>
+            <img
+              src={`/properties/${encodeURIComponent(property.slug)}/opengraph-image`}
+              alt={`${property.name} share card`}
+              style={{ width: '100%', borderRadius: 12, border: '1px solid var(--border)' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShareOpen(false)}>
+                {dict.cancel}
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleShare()}>
+                <Share2 size={14} /> {dict.copyShareLink}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {reportOpen ? (
         <div className="modal-backdrop">

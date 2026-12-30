@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   Sun,
   User,
+  Users,
   X,
 } from 'lucide-react';
 import type {
@@ -391,6 +392,13 @@ export function AppShell({
               <span>{dict.navProperties}</span>
             </Link>
             <Link
+              href="/agents"
+              className={`${styles.navLink} ${isActive('/agents') ? styles.navActive : ''}`}
+            >
+              <Users size={15} />
+              <span>{dict.navAgents}</span>
+            </Link>
+            <Link
               href="/listings/new"
               className={`${styles.navLink} ${isActive('/listings/new') ? styles.navActive : ''}`}
             >
@@ -576,6 +584,7 @@ export function AppShell({
             </div>
             <Link href="/" onClick={() => setMobileOpen(false)}>{dict.navHome}</Link>
             <Link href="/properties" onClick={() => setMobileOpen(false)}>{dict.navProperties}</Link>
+            <Link href="/agents" onClick={() => setMobileOpen(false)}>{dict.navAgents}</Link>
             <Link href="/compare" onClick={() => setMobileOpen(false)}>{dict.compareTitle} ({compareItems.length})</Link>
             <Link href="/listings/new" onClick={() => setMobileOpen(false)}>{dict.navAddListing}</Link>
             {user ? (
@@ -690,6 +699,7 @@ export function AppShell({
               <li><Link href="/properties?property_type=2">{dict.typeTownhouse}</Link></li>
               <li><Link href="/properties?property_type=3">{dict.typeCondo}</Link></li>
               <li><Link href="/properties?listing_intent=rent">{dict.intentRent}</Link></li>
+              <li><Link href="/agents">{dict.navAgents}</Link></li>
               <li><Link href="/compare">{dict.compareTitle}</Link></li>
               <li><Link href="/terms">{dict.footerTerms}</Link></li>
             </ul>

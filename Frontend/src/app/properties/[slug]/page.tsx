@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { fetchPropertyBySlugOrId } from '@/lib/api-server';
+import { fetchMarketStats, fetchPropertyBySlugOrId } from '@/lib/api-server';
 import { resolveImageUrl, safeJsonLd } from '@/lib/property-helpers';
 import { PropertyDetailClient } from '@/components/PropertyDetailClient';
 
@@ -19,9 +19,7 @@ export async function generateMetadata({
   const title = `${property.name} | BF-property`;
   const description =
     property.detail?.slice(0, 160) || `${property.name} in ${property.province}`;
-  const image = resolveImageUrl(
-    property.first_image || property.outside_images?.[0]?.original
-  );
+  const ogImage = `/properties/${encodeURIComponent(property.slug)}/opengraph-image`;
 
   return {
     title,
@@ -30,13 +28,13 @@ export async function generateMetadata({
       title,
       description,
       type: 'website',
-      images: [{ url: image, alt: property.name }],
+      images: [{ url: ogImage, width: 1200, height: 630, alt: property.name }],
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: [image],
+      images: [ogImage],
     },
   };
 }
@@ -47,7 +45,10 @@ export default async function PropertyDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const property = await fetchPropertyBySlugOrId(slug);
+  const [property, marketStats] = await Promise.all([
+    fetchPropertyBySlugOrId(slug),
+    fetchMarketStats(slug),
+  ]);
   if (!property) {
     notFound();
   }
@@ -90,7 +91,7 @@ export default async function PropertyDetailPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLd(jsonLd) }}
       />
-      <PropertyDetailClient property={property} />
+      <PropertyDetailClient property={property} initialMarketStats={marketStats} />
     </>
   );
 }

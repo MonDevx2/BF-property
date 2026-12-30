@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { NextRequest } from 'next/server';
-import { resolveImageUrl, safeJsonLd, sanitizeInternalLink } from '@/lib/property-helpers';
+import {
+  getSafeTourEmbedUrl,
+  resolveImageUrl,
+  safeJsonLd,
+  sanitizeInternalLink,
+} from '@/lib/property-helpers';
 import { validateProxyPath, verifyCsrfOrigin } from '@/lib/bff-helpers';
 
 describe('Security helpers', () => {
@@ -13,6 +18,7 @@ describe('Security helpers', () => {
 
   it('rejects dangerous image URL schemes and traversal paths', () => {
     expect(resolveImageUrl('/uploads/outside/abc-123.jpg')).toBe('/uploads/outside/abc-123.jpg');
+    expect(resolveImageUrl('/uploads/chat/floorplan-1.png')).toBe('/uploads/chat/floorplan-1.png');
     expect(resolveImageUrl('/images/types/condo.jpg')).toBe('/images/types/condo.jpg');
     expect(resolveImageUrl('https://cdn.example.com/a.png')).toBe('https://cdn.example.com/a.png');
     expect(resolveImageUrl('javascript:alert(1)')).toBe('/images/types/singlehouse.jpg');
@@ -20,6 +26,28 @@ describe('Security helpers', () => {
     expect(resolveImageUrl('/uploads//etc/passwd')).toBe('/images/types/singlehouse.jpg');
     expect(resolveImageUrl('/uploads/outside/../seed/house.jpg')).toBe('/images/types/singlehouse.jpg');
     expect(resolveImageUrl('http://evil.example.com/x.jpg')).toBe('/images/types/singlehouse.jpg');
+  });
+
+  it('sanitizes 360 virtual tour and video embed URLs against XSS/untrusted hosts', () => {
+    expect(getSafeTourEmbedUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe(
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'
+    );
+    expect(getSafeTourEmbedUrl('https://youtu.be/dQw4w9WgXcQ')).toBe(
+      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ'
+    );
+    expect(getSafeTourEmbedUrl('https://vimeo.com/123456789')).toBe(
+      'https://player.vimeo.com/video/123456789'
+    );
+    expect(getSafeTourEmbedUrl('https://my.matterport.com/show/?m=abc123')).toBe(
+      'https://my.matterport.com/show/?m=abc123'
+    );
+    expect(getSafeTourEmbedUrl('https://kuula.co/share/collection/7kabc')).toBe(
+      'https://kuula.co/share/collection/7kabc'
+    );
+    expect(getSafeTourEmbedUrl('javascript:alert(1)')).toBeNull();
+    expect(getSafeTourEmbedUrl('http://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBeNull();
+    expect(getSafeTourEmbedUrl('https://evil.example.com/embed/123')).toBeNull();
+    expect(getSafeTourEmbedUrl('https://user:pass@my.matterport.com/show/?m=1')).toBeNull();
   });
 
   it('sanitizes internal notification links', () => {
@@ -36,6 +64,7 @@ describe('Security helpers', () => {
     expect(validateProxyPath(['admin', 'audit-logs'])).toContain('/api/v1/admin/audit-logs');
     expect(validateProxyPath(['chat', 'ws-ticket'])).toContain('/api/v1/chat/ws-ticket');
     expect(validateProxyPath(['chat', 'rooms'])).toContain('/api/v1/chat/rooms');
+    expect(validateProxyPath(['agents'])).toContain('/api/v1/agents');
     expect(validateProxyPath(['..', 'health'])).toBeNull();
     expect(validateProxyPath(['properties', '..'])).toBeNull();
     expect(validateProxyPath(['unknown', 'route'])).toBeNull();

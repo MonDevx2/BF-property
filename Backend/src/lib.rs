@@ -112,14 +112,27 @@ pub fn build_router(state: AppState) -> Router {
         .route("/overview", get(handlers::admin::overview))
         .route("/users", get(handlers::admin::list_users))
         .route("/users/{id}/role", patch(handlers::admin::update_user_role))
+        .route(
+            "/users/{id}/verify-agent",
+            patch(handlers::admin::verify_agent),
+        )
         .route("/properties", get(handlers::admin::list_properties))
         .route(
             "/properties/{id}/verify",
             patch(handlers::admin::verify_property),
         )
+        .route(
+            "/properties/{id}/feature",
+            patch(handlers::admin::feature_property),
+        )
         .route("/properties/{id}", delete(handlers::admin::delete_property))
         .route("/reports", get(handlers::admin::list_reports))
         .route("/reports/{id}", patch(handlers::admin::update_report))
+        .route("/chat-reports", get(handlers::admin::list_chat_reports))
+        .route(
+            "/chat-reports/{id}",
+            patch(handlers::admin::update_chat_report),
+        )
         .route("/audit-logs", get(handlers::admin::list_audit_logs))
         .route(
             "/system/settings",
@@ -152,6 +165,10 @@ pub fn build_router(state: AppState) -> Router {
             post(handlers::reports::report_property),
         )
         .route(
+            "/properties/{id}/boost",
+            post(handlers::agents::boost_property),
+        )
+        .route(
             "/properties/{id}/inquiries",
             post(handlers::inquiries::create_inquiry),
         )
@@ -160,7 +177,16 @@ pub fn build_router(state: AppState) -> Router {
             "/chat/rooms/{id}/messages",
             post(handlers::chat::send_message),
         )
+        .route(
+            "/chat/rooms/{id}/report",
+            post(handlers::chat::report_room),
+        )
+        .route("/chat/blocks", post(handlers::chat::block_user))
         .route("/chat/ws-ticket", post(handlers::chat::issue_ws_ticket))
+        .route(
+            "/notifications/devices",
+            post(handlers::alerts::register_push_device),
+        )
         .route("/subscriptions", post(handlers::subscriptions::subscribe))
         .layer(from_fn_with_state(write_limiter, rate_limit_middleware));
 
@@ -176,8 +202,19 @@ pub fn build_router(state: AppState) -> Router {
             "/chat/rooms/{id}/messages",
             get(handlers::chat::list_messages),
         )
+        .route(
+            "/chat/rooms/{id}/messages/{msg_id}/viewing",
+            patch(handlers::chat::update_viewing_card),
+        )
         .route("/chat/rooms/{id}/read", post(handlers::chat::mark_read))
+        .route("/chat/blocks", get(handlers::chat::list_blocks))
+        .route(
+            "/chat/blocks/{user_id}",
+            delete(handlers::chat::unblock_user),
+        )
         .route("/chat/ws", get(handlers::chat::ws_handler))
+        .route("/agents", get(handlers::agents::list_agents))
+        .route("/agents/{id}", get(handlers::agents::get_agent))
         .route(
             "/users/me",
             get(handlers::users::get_me).put(handlers::users::update_me),
@@ -194,6 +231,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/properties/mine/analytics",
             get(handlers::properties::owner_analytics),
+        )
+        .route(
+            "/properties/{id_or_slug}/market-stats",
+            get(handlers::agents::market_stats),
         )
         .route(
             "/properties/{id_or_slug}",
@@ -228,6 +269,14 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/notifications", get(handlers::alerts::list_notifications))
         .route(
+            "/notifications/devices",
+            get(handlers::alerts::list_push_devices),
+        )
+        .route(
+            "/notifications/devices/{id}",
+            delete(handlers::alerts::delete_push_device),
+        )
+        .route(
             "/notifications/read-all",
             post(handlers::alerts::mark_all_notifications_read),
         )
@@ -242,6 +291,10 @@ pub fn build_router(state: AppState) -> Router {
         )
         .route("/reference/provinces", get(handlers::reference::provinces))
         .route("/reference/options", get(handlers::reference::options))
+        .route(
+            "/reference/price-estimate",
+            get(handlers::agents::price_estimate),
+        )
         .route(
             "/reference/exchange-rates",
             get(handlers::reference::exchange_rates),

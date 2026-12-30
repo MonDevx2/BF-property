@@ -208,6 +208,9 @@ export function EditProfileForm({ initialUser }: { initialUser: UserProfile }) {
   const [phone, setPhone] = useState(initialUser.phone ?? '');
   const [gender, setGender] = useState(initialUser.gender ? String(initialUser.gender) : '');
   const [birthday, setBirthday] = useState(initialUser.birthday ?? '');
+  const [bio, setBio] = useState(initialUser.bio ?? '');
+  const [agencyName, setAgencyName] = useState(initialUser.agency_name ?? '');
+  const [licenseNo, setLicenseNo] = useState(initialUser.license_no ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -223,6 +226,9 @@ export function EditProfileForm({ initialUser }: { initialUser: UserProfile }) {
           phone: phone.trim() || null,
           gender: gender ? Number(gender) : null,
           birthday: birthday || null,
+          bio: bio.trim() || null,
+          agency_name: agencyName.trim() || null,
+          license_no: licenseNo.trim() || null,
         }),
       });
       setUser(res.data);
@@ -237,8 +243,15 @@ export function EditProfileForm({ initialUser }: { initialUser: UserProfile }) {
   };
 
   return (
-    <form className="card" style={{ padding: '1.75rem', maxWidth: 520, display: 'flex', flexDirection: 'column', gap: '1rem' }} onSubmit={handleSubmit}>
-      <h2 style={{ margin: 0 }}>{dict.editProfile}</h2>
+    <form className="card" style={{ padding: '1.75rem', maxWidth: 540, display: 'flex', flexDirection: 'column', gap: '1rem' }} onSubmit={handleSubmit}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <h2 style={{ margin: 0 }}>{dict.editProfile}</h2>
+        {initialUser.is_verified_agent ? (
+          <span className="badge" style={{ background: '#059669', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <BadgeCheck size={13} /> {dict.verifiedAgent}
+          </span>
+        ) : null}
+      </div>
       {error ? <div className="alert alert-error">{error}</div> : null}
 
       <label className="field">
@@ -249,6 +262,21 @@ export function EditProfileForm({ initialUser }: { initialUser: UserProfile }) {
       <label className="field">
         <span className="field-label">{dict.phone}</span>
         <input className="input" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+      </label>
+
+      <label className="field">
+        <span className="field-label">{dict.agencyLabel}</span>
+        <input className="input" maxLength={120} value={agencyName} onChange={(e) => setAgencyName(e.target.value)} />
+      </label>
+
+      <label className="field">
+        <span className="field-label">{dict.licenseLabel}</span>
+        <input className="input" maxLength={80} value={licenseNo} onChange={(e) => setLicenseNo(e.target.value)} />
+      </label>
+
+      <label className="field">
+        <span className="field-label">{dict.bioLabel}</span>
+        <textarea className="textarea" maxLength={1000} value={bio} onChange={(e) => setBio(e.target.value)} />
       </label>
 
       <label className="field">

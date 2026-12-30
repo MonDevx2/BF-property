@@ -74,7 +74,7 @@ pub async fn register(
         INSERT INTO users (email, password_hash, display_name, last_sign_in_at)
         VALUES ($1, $2, $3, NOW())
         RETURNING id, email, password_hash, display_name, photo_url, phone, gender, birthday,
-                  role, token_version, email_verified_at, last_sign_in_at, created_at, updated_at
+                  role, token_version, email_verified_at, bio, agency_name, license_no, is_verified_agent, response_rate, last_sign_in_at, created_at, updated_at
         "#,
     )
     .bind(&email)
@@ -205,7 +205,7 @@ pub async fn login(pool: &PgPool, config: &Config, req: LoginRequest) -> AppResu
         SET last_sign_in_at = NOW(), failed_login_attempts = 0, locked_until = NULL
         WHERE id = $1
         RETURNING id, email, password_hash, display_name, photo_url, phone, gender, birthday,
-                  role, token_version, email_verified_at, last_sign_in_at, created_at, updated_at
+                  role, token_version, email_verified_at, bio, agency_name, license_no, is_verified_agent, response_rate, last_sign_in_at, created_at, updated_at
         "#,
     )
     .bind(login_row.id)
@@ -293,7 +293,7 @@ pub async fn refresh(
     let user: UserRow = sqlx::query_as(
         r#"
         SELECT id, email, password_hash, display_name, photo_url, phone, gender, birthday,
-               role, token_version, email_verified_at, last_sign_in_at, created_at, updated_at
+               role, token_version, email_verified_at, bio, agency_name, license_no, is_verified_agent, response_rate, last_sign_in_at, created_at, updated_at
         FROM users WHERE id = $1
         "#,
     )

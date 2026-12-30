@@ -189,3 +189,27 @@ export async function fetchExchangeRates(): Promise<ExchangeRates> {
   const res = await serverFetch<ApiResponse<ExchangeRates>>('/reference/exchange-rates');
   return res?.data ?? DEFAULT_EXCHANGE_RATES;
 }
+
+export async function fetchAgents(): Promise<import('./types').AgentSummary[]> {
+  const res = await serverFetch<ApiResponse<import('./types').AgentSummary[]>>('/agents');
+  return res?.data ?? [];
+}
+
+export async function fetchAgentProfile(
+  id: string
+): Promise<import('./types').AgentProfileResponse | null> {
+  const res = await serverFetch<ApiResponse<import('./types').AgentProfileResponse>>(
+    `/agents/${encodeURIComponent(id)}`
+  );
+  return res?.data ?? null;
+}
+
+export async function fetchMarketStats(
+  idOrSlug: string
+): Promise<import('./types').MarketStatsResponse | null> {
+  const res = await serverFetch<ApiResponse<import('./types').MarketStatsResponse>>(
+    `/properties/${encodeURIComponent(idOrSlug)}/market-stats`
+  );
+  return res?.data ?? null;
+}
+

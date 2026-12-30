@@ -38,7 +38,8 @@ pub async fn list_favorites(
         r#"
         SELECT p.id, p.owner_id, p.slug, p.name, p.project_name, p.building, p.property_type,
                p.listing_intent, p.status, p.price, p.rent_deposit, p.min_lease_months,
-               p.is_verified, p.last_price, p.property_size, p.family_size, p.bedrooms, p.bathrooms,
+               p.is_verified, p.is_featured, p.featured_until, p.virtual_tour_url, p.video_tour_url,
+               p.last_price, p.property_size, p.family_size, p.bedrooms, p.bathrooms,
                p.floors, p.parking_spaces, p.year_built, p.detail, p.latitude, p.longitude,
                p.address, p.landmark, p.sub_district, p.district, p.province, p.zip_code,
                p.furniture, p.central_services, p.nearby_places, p.first_image, p.outside_images,

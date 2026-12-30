@@ -1,6 +1,7 @@
 use crate::dto::admin::{
-    AdminOverviewResponse, AdminPropertyItem, AdminUserItem, UpdateSystemSettingsRequest,
-    UpdateUserRoleRequest, VerifyPropertyRequest,
+    AdminOverviewResponse, AdminPropertyItem, AdminUserItem, FeaturePropertyRequest,
+    UpdateChatReportRequest, UpdateSystemSettingsRequest, UpdateUserRoleRequest,
+    VerifyAgentRequest, VerifyPropertyRequest,
 };
 use crate::dto::alert::CreateSavedSearchRequest;
 use crate::dto::auth::{
@@ -8,7 +9,10 @@ use crate::dto::auth::{
     LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest, ResetPasswordRequest,
     VerifyEmailRequest,
 };
-use crate::dto::chat::{CreateChatRoomRequest, SendChatMessageRequest, WsTicketResponse};
+use crate::dto::chat::{
+    BlockUserRequest, CreateChatReportRequest, CreateChatRoomRequest, RegisterPushDeviceRequest,
+    SendChatMessageRequest, UpdateViewingCardRequest, WsTicketResponse,
+};
 use crate::dto::common::{
     AnnouncementDto, ApiResponse, HealthResponse, MessageResponse, PaginatedResponse,
     PaginationMeta, SystemStatusResponse,
@@ -18,17 +22,24 @@ use crate::dto::inquiry::{
     UpdateAppointmentStatusRequest,
 };
 use crate::dto::property::{
-    CreatePropertyRequest, FavoriteToggleResponse, OwnerAnalyticsResponse, PropertyAnalyticsItem,
-    UpdatePropertyStatusRequest, UploadImagesResponse,
+    BoostPropertyRequest, CreatePropertyRequest, FavoriteToggleResponse, OwnerAnalyticsResponse,
+    PropertyAnalyticsItem, UpdatePropertyStatusRequest, UploadImagesResponse,
 };
 use crate::dto::report::{CreatePropertyReportRequest, UpdateReportStatusRequest};
 use crate::dto::user::UpdateProfileRequest;
 use crate::error::{ErrorBody, ErrorResponse};
 use crate::handlers;
 use crate::models::alert::{NotificationItem, NotificationsResponse, SavedSearch};
-use crate::models::chat::{ChatMessageDto, ChatRoomSummary, ChatRoomsListResponse};
+use crate::models::chat::{
+    BlockedUserItem, ChatMessageDto, ChatReportItem, ChatRoomSummary, ChatRoomsListResponse,
+    PushSubscriptionItem,
+};
 use crate::models::inquiry::{
     ContactInquiry, InquiryReply, InquiryThreadSummary, MyInquiriesResponse, Subscription,
+};
+use crate::models::market::{
+    AgentProfileResponse, AgentProfileStats, AgentSummary, MarketStatsResponse,
+    PriceEstimateResponse,
 };
 use crate::models::property::{ImageItem, NearbyPlace, PropertyDto};
 use crate::models::reference::{LabeledOption, ReferenceOptions};
@@ -61,7 +72,7 @@ impl Modify for SecurityAddon {
 #[openapi(
     info(
         title = "BF-property REST API",
-        version = "2.2.0",
+        version = "2.3.0",
         description = "Standardized Rust (Axum + SQLx + PostgreSQL + WebSocket) REST API for BF-property Web & Mobile"
     ),
     modifiers(&SecurityAddon),
@@ -81,6 +92,11 @@ impl Modify for SecurityAddon {
         handlers::users::get_me,
         handlers::users::update_me,
         handlers::users::upload_avatar,
+        handlers::agents::list_agents,
+        handlers::agents::get_agent,
+        handlers::agents::market_stats,
+        handlers::agents::price_estimate,
+        handlers::agents::boost_property,
         handlers::properties::list_properties,
         handlers::properties::recommended_properties,
         handlers::properties::my_properties,
@@ -104,7 +120,12 @@ impl Modify for SecurityAddon {
         handlers::chat::list_rooms,
         handlers::chat::list_messages,
         handlers::chat::send_message,
+        handlers::chat::update_viewing_card,
         handlers::chat::mark_read,
+        handlers::chat::list_blocks,
+        handlers::chat::block_user,
+        handlers::chat::unblock_user,
+        handlers::chat::report_room,
         handlers::chat::issue_ws_ticket,
         handlers::alerts::list_saved_searches,
         handlers::alerts::create_saved_search,
@@ -112,15 +133,22 @@ impl Modify for SecurityAddon {
         handlers::alerts::list_notifications,
         handlers::alerts::mark_notification_read,
         handlers::alerts::mark_all_notifications_read,
+        handlers::alerts::list_push_devices,
+        handlers::alerts::register_push_device,
+        handlers::alerts::delete_push_device,
         handlers::reports::report_property,
         handlers::admin::overview,
         handlers::admin::list_users,
         handlers::admin::update_user_role,
+        handlers::admin::verify_agent,
         handlers::admin::list_properties,
         handlers::admin::verify_property,
+        handlers::admin::feature_property,
         handlers::admin::delete_property,
         handlers::admin::list_reports,
         handlers::admin::update_report,
+        handlers::admin::list_chat_reports,
+        handlers::admin::update_chat_report,
         handlers::admin::list_audit_logs,
         handlers::admin::update_system_settings,
         handlers::subscriptions::subscribe,
@@ -153,10 +181,16 @@ impl Modify for SecurityAddon {
         PropertyDto,
         CreatePropertyRequest,
         UpdatePropertyStatusRequest,
+        BoostPropertyRequest,
         FavoriteToggleResponse,
         UploadImagesResponse,
         PropertyAnalyticsItem,
         OwnerAnalyticsResponse,
+        AgentSummary,
+        AgentProfileStats,
+        AgentProfileResponse,
+        MarketStatsResponse,
+        PriceEstimateResponse,
         ContactInquiry,
         InquiryThreadSummary,
         InquiryReply,
@@ -167,8 +201,15 @@ impl Modify for SecurityAddon {
         ChatRoomSummary,
         ChatMessageDto,
         ChatRoomsListResponse,
+        BlockedUserItem,
+        ChatReportItem,
+        PushSubscriptionItem,
         CreateChatRoomRequest,
         SendChatMessageRequest,
+        UpdateViewingCardRequest,
+        BlockUserRequest,
+        CreateChatReportRequest,
+        RegisterPushDeviceRequest,
         WsTicketResponse,
         SavedSearch,
         CreateSavedSearchRequest,
@@ -184,6 +225,9 @@ impl Modify for SecurityAddon {
         SecurityAuditLog,
         UpdateUserRoleRequest,
         VerifyPropertyRequest,
+        FeaturePropertyRequest,
+        VerifyAgentRequest,
+        UpdateChatReportRequest,
         UpdateSystemSettingsRequest,
         Subscription,
         SubscribeRequest,
@@ -201,6 +245,10 @@ impl Modify for SecurityAddon {
         ApiResponse<FavoriteToggleResponse>,
         ApiResponse<UploadImagesResponse>,
         ApiResponse<OwnerAnalyticsResponse>,
+        ApiResponse<Vec<AgentSummary>>,
+        ApiResponse<AgentProfileResponse>,
+        ApiResponse<MarketStatsResponse>,
+        ApiResponse<PriceEstimateResponse>,
         ApiResponse<ContactInquiry>,
         ApiResponse<Vec<ContactInquiry>>,
         ApiResponse<MyInquiriesResponse>,
@@ -210,6 +258,11 @@ impl Modify for SecurityAddon {
         ApiResponse<ChatMessageDto>,
         ApiResponse<Vec<ChatMessageDto>>,
         ApiResponse<ChatRoomsListResponse>,
+        ApiResponse<Vec<BlockedUserItem>>,
+        ApiResponse<ChatReportItem>,
+        ApiResponse<Vec<ChatReportItem>>,
+        ApiResponse<PushSubscriptionItem>,
+        ApiResponse<Vec<PushSubscriptionItem>>,
         ApiResponse<WsTicketResponse>,
         ApiResponse<SavedSearch>,
         ApiResponse<Vec<SavedSearch>>,

@@ -89,7 +89,7 @@ pub async fn list_users(
 
     let mut qb = QueryBuilder::<Postgres>::new(
         r#"
-        SELECT u.id, u.email, u.display_name, u.phone, u.role,
+        SELECT u.id, u.email, u.display_name, u.phone, u.role, u.is_verified_agent,
                u.email_verified_at, u.last_sign_in_at, u.created_at,
                COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = u.id), 0) AS listing_count
         FROM users u
@@ -143,7 +143,7 @@ pub async fn update_user_role(
         let updated = sqlx::query_as(
             r#"
             UPDATE users SET role = $1, token_version = token_version + 1 WHERE id = $2
-            RETURNING id, email, display_name, phone, role, email_verified_at, last_sign_in_at, created_at,
+            RETURNING id, email, display_name, phone, role, is_verified_agent, email_verified_at, last_sign_in_at, created_at,
                       COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = users.id), 0) AS listing_count
             "#,
         )
@@ -162,7 +162,7 @@ pub async fn update_user_role(
         sqlx::query_as(
             r#"
             UPDATE users SET role = $1 WHERE id = $2
-            RETURNING id, email, display_name, phone, role, email_verified_at, last_sign_in_at, created_at,
+            RETURNING id, email, display_name, phone, role, is_verified_agent, email_verified_at, last_sign_in_at, created_at,
                       COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = users.id), 0) AS listing_count
             "#,
         )
@@ -182,6 +182,40 @@ pub async fn update_user_role(
         Some("user"),
         Some(&target_user_id.to_string()),
         json!({ "new_role": normalized, "target_email": item.email }),
+    )
+    .await;
+
+    Ok(item)
+}
+
+pub async fn set_agent_verified(
+    pool: &PgPool,
+    admin_id: Uuid,
+    admin_email: &str,
+    target_user_id: Uuid,
+    is_verified_agent: bool,
+) -> AppResult<AdminUserItem> {
+    let item: AdminUserItem = sqlx::query_as(
+        r#"
+        UPDATE users SET is_verified_agent = $1 WHERE id = $2
+        RETURNING id, email, display_name, phone, role, is_verified_agent, email_verified_at, last_sign_in_at, created_at,
+                  COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = users.id), 0) AS listing_count
+        "#,
+    )
+    .bind(is_verified_agent)
+    .bind(target_user_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound("User not found".to_string()))?;
+
+    audit_service::log_security_event(
+        pool,
+        Some(admin_id),
+        Some(admin_email),
+        "admin_agent_verified_toggled",
+        Some("user"),
+        Some(&target_user_id.to_string()),
+        json!({ "is_verified_agent": is_verified_agent }),
     )
     .await;
 
@@ -223,7 +257,7 @@ pub async fn list_properties(
     let mut qb = QueryBuilder::<Postgres>::new(
         r#"
         SELECT p.id, p.slug, p.name, p.property_type, p.listing_intent, p.status,
-               p.price, p.province, p.is_verified, p.view_count,
+               p.price, p.province, p.is_verified, p.is_featured, p.view_count,
                u.display_name AS owner_name, u.email AS owner_email,
                COALESCE((SELECT COUNT(*) FROM property_reports r WHERE r.property_id = p.id AND r.status = 'open'), 0) AS open_reports,
                p.created_at
@@ -304,7 +338,61 @@ pub async fn set_property_verified(
     let item: AdminPropertyItem = sqlx::query_as(
         r#"
         SELECT p.id, p.slug, p.name, p.property_type, p.listing_intent, p.status,
-               p.price, p.province, p.is_verified, p.view_count,
+               p.price, p.province, p.is_verified, p.is_featured, p.view_count,
+               u.display_name AS owner_name, u.email AS owner_email,
+               COALESCE((SELECT COUNT(*) FROM property_reports r WHERE r.property_id = p.id AND r.status = 'open'), 0) AS open_reports,
+               p.created_at
+        FROM properties p
+        JOIN users u ON u.id = p.owner_id
+        WHERE p.id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await?;
+
+    Ok(item)
+}
+
+pub async fn set_property_featured(
+    pool: &PgPool,
+    admin_id: Uuid,
+    admin_email: &str,
+    property_id: Uuid,
+    is_featured: bool,
+    days: Option<i64>,
+) -> AppResult<AdminPropertyItem> {
+    let until = if is_featured {
+        Some(chrono::Utc::now() + chrono::Duration::days(days.unwrap_or(30).clamp(1, 365)))
+    } else {
+        None
+    };
+    let updated: Option<(Uuid, String)> = sqlx::query_as(
+        "UPDATE properties SET is_featured = $1, featured_until = $2 WHERE id = $3 RETURNING id, slug",
+    )
+    .bind(is_featured)
+    .bind(until)
+    .bind(property_id)
+    .fetch_optional(pool)
+    .await?;
+
+    let (id, slug) = updated.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
+
+    audit_service::log_security_event(
+        pool,
+        Some(admin_id),
+        Some(admin_email),
+        "admin_property_featured_toggled",
+        Some("property"),
+        Some(&property_id.to_string()),
+        json!({ "is_featured": is_featured, "slug": slug }),
+    )
+    .await;
+
+    let item: AdminPropertyItem = sqlx::query_as(
+        r#"
+        SELECT p.id, p.slug, p.name, p.property_type, p.listing_intent, p.status,
+               p.price, p.province, p.is_verified, p.is_featured, p.view_count,
                u.display_name AS owner_name, u.email AS owner_email,
                COALESCE((SELECT COUNT(*) FROM property_reports r WHERE r.property_id = p.id AND r.status = 'open'), 0) AS open_reports,
                p.created_at

@@ -26,7 +26,7 @@ async fn setup_app() -> (axum::Router, sqlx::PgPool, PathBuf) {
 
     // Clean tables for deterministic test runs
     sqlx::query(
-        "TRUNCATE TABLE chat_messages, chat_rooms, security_audit_logs, property_reports, inquiry_replies, notifications, saved_searches, email_verification_tokens, contact_inquiries, favorites, properties, password_reset_tokens, refresh_tokens, subscriptions, users RESTART IDENTITY CASCADE",
+        "TRUNCATE TABLE push_subscriptions, chat_reports, user_blocks, chat_messages, chat_rooms, security_audit_logs, property_reports, inquiry_replies, notifications, saved_searches, email_verification_tokens, contact_inquiries, favorites, properties, password_reset_tokens, refresh_tokens, subscriptions, users RESTART IDENTITY CASCADE",
     )
     .execute(&pool)
     .await

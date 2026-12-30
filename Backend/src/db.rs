@@ -614,9 +614,67 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
                     .execute(pool)
                     .await;
                 }
+                let vc_count: i64 = sqlx::query_scalar(
+                    "SELECT COUNT(*) FROM chat_messages WHERE room_id = $1 AND message_type = 'viewing_card'",
+                )
+                .bind(room_id)
+                .fetch_one(pool)
+                .await
+                .unwrap_or(0);
+                if vc_count == 0 {
+                    let vc_meta = serde_json::json!({
+                        "viewing_date": "2027-01-09",
+                        "viewing_time": "13:00 - 14:00",
+                        "note": "นัดชมบ้านตัวอย่างและสวนส่วนตัว",
+                        "status": "pending"
+                    });
+                    let _ = sqlx::query(
+                        "INSERT INTO chat_messages (room_id, sender_id, message_type, body, metadata) VALUES ($1, $2, 'viewing_card', $3, $4)",
+                    )
+                    .bind(room_id)
+                    .bind(admin_id)
+                    .bind("[นัดเข้าชมบ้าน 2027-01-09] 13:00 - 14:00")
+                    .bind(vc_meta)
+                    .execute(pool)
+                    .await;
+                    let _ = sqlx::query(
+                        "UPDATE chat_rooms SET last_message_preview = $1, last_message_at = NOW() WHERE id = $2",
+                    )
+                    .bind("[นัดเข้าชมบ้าน 2027-01-09] 13:00 - 14:00")
+                    .bind(room_id)
+                    .execute(pool)
+                    .await;
+                }
             }
         }
     }
 
-    tracing::info!("Seeded BF-property demo user, admin user, 10 properties, and demo chat");
+    let _ = sqlx::query(
+        r#"
+        UPDATE users
+        SET agency_name = COALESCE(agency_name, 'BF Premier Realty'),
+            license_no = COALESCE(license_no, 'TH-RE-2026-0881'),
+            bio = CASE WHEN bio = '' THEN 'ที่ปรึกษาด้านอสังหาริมทรัพย์มืออาชีพ ดูแลซื้อ-ขาย-เช่า โซนสุขุมวิท ทองหล่อ และเชียงใหม่มากว่า 8 ปี' ELSE bio END,
+            is_verified_agent = TRUE,
+            response_rate = 99
+        WHERE id = $1
+        "#,
+    )
+    .bind(demo_user_id)
+    .execute(pool)
+    .await;
+
+    let _ = sqlx::query(
+        r#"
+        UPDATE properties
+        SET is_featured = TRUE,
+            featured_until = NOW() + INTERVAL '60 days'
+        WHERE slug IN ('grand-residence-sukhumvit', 'thonglor-sky-loft-for-rent')
+          AND is_featured = FALSE
+        "#,
+    )
+    .execute(pool)
+    .await;
+
+    tracing::info!("Seeded BF-property demo user, admin user, 10 properties, demo chat, agent profile & featured listings");
 }
