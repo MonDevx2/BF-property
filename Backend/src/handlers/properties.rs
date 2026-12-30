@@ -1,7 +1,7 @@
 use crate::dto::common::{ApiResponse, PaginatedResponse};
 use crate::dto::property::{
     CreatePropertyRequest, MyPropertiesQuery, OwnerAnalyticsResponse, PropertyListQuery,
-    RecommendedQuery, UpdatePropertyStatusRequest,
+    RecommendedQuery, RecordShareRequest, RecordShareResponse, UpdatePropertyStatusRequest,
 };
 use crate::error::{AppError, AppResult};
 use crate::middleware::auth::{AuthUser, OptionalAuthUser};
@@ -191,4 +191,28 @@ pub async fn delete_property(
 ) -> AppResult<StatusCode> {
     property_service::delete_property(&state.pool, &state.config.upload_dir, id, user.id).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/properties/{id}/share",
+    tag = "Properties",
+    params(("id" = Uuid, Path, description = "Property UUID")),
+    request_body = RecordShareRequest,
+    responses(
+        (status = 200, description = "Share event recorded", body = ApiResponse<RecordShareResponse>),
+        (status = 404, description = "Property not found"),
+        (status = 422, description = "Invalid share channel")
+    )
+)]
+pub async fn record_share(
+    State(state): State<AppState>,
+    OptionalAuthUser(viewer): OptionalAuthUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<RecordShareRequest>,
+) -> AppResult<Json<ApiResponse<RecordShareResponse>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let viewer_id = viewer.map(|u| u.id);
+    let data = property_service::record_share(&state.pool, id, viewer_id, &req.channel).await?;
+    Ok(Json(ApiResponse::new(data)))
 }

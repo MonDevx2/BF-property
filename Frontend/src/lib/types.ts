@@ -104,6 +104,7 @@ export interface Property {
   contact_email: string;
   owner_name: string;
   view_count: number;
+  share_count?: number;
   is_favorite: boolean;
   created_at: string;
   updated_at: string;
@@ -178,6 +179,7 @@ export interface PropertyAnalyticsItem {
   is_verified: boolean;
   price: number;
   view_count: number;
+  share_count?: number;
   favorite_count: number;
   inquiry_count: number;
   pending_appointments: number;
@@ -187,10 +189,41 @@ export interface OwnerAnalytics {
   total_listings: number;
   verified_listings: number;
   total_views: number;
+  total_shares?: number;
   total_favorites: number;
   total_inquiries: number;
   pending_appointments: number;
   properties: PropertyAnalyticsItem[];
+}
+
+export type SocialShareChannel =
+  | 'facebook'
+  | 'line'
+  | 'x'
+  | 'whatsapp'
+  | 'telegram'
+  | 'copy_link'
+  | 'copy_caption'
+  | 'download_card'
+  | 'native';
+
+export interface BankInterestRate {
+  id: string;
+  code: string;
+  name_th: string;
+  name_en: string;
+  brand_color: string;
+  mrr_rate: number;
+  promo_rate_3y: number;
+  effective_rate: number;
+  max_ltv_percent: number;
+  max_term_years: number;
+  note_th: string;
+  note_en: string;
+  is_active: boolean;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface AdminOverview {

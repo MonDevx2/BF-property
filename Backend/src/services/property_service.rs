@@ -1,7 +1,7 @@
 use crate::dto::common::PaginatedResponse;
 use crate::dto::property::{
     normalize_listing_intent, CreatePropertyRequest, MyPropertiesQuery, OwnerAnalyticsResponse,
-    PropertyAnalyticsItem, PropertyListQuery,
+    PropertyAnalyticsItem, PropertyListQuery, RecordShareResponse,
 };
 use crate::error::{AppError, AppResult};
 use crate::models::property::{ImageItem, PropertyDto, PropertyRow};
@@ -23,6 +23,7 @@ SELECT p.id, p.owner_id, p.slug, p.name, p.project_name, p.building, p.property_
        p.address, p.landmark, p.sub_district, p.district, p.province, p.zip_code,
        p.furniture, p.central_services, p.nearby_places, p.first_image, p.outside_images,
        p.inside_images, p.contact_email, u.display_name AS owner_name, p.view_count,
+       p.share_count,
        CASE WHEN f.user_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_favorite,
        p.created_at, p.updated_at
 FROM properties p
@@ -334,6 +335,7 @@ pub async fn get_owner_analytics(
         is_verified: bool,
         price: i64,
         view_count: i64,
+        share_count: i64,
         favorite_count: i64,
         inquiry_count: i64,
         pending_appointments: i64,
@@ -343,7 +345,7 @@ pub async fn get_owner_analytics(
         r#"
         SELECT
             p.id, p.slug, p.name, p.listing_intent, p.status, p.is_verified,
-            p.price, p.view_count,
+            p.price, p.view_count, p.share_count,
             COALESCE((SELECT COUNT(*) FROM favorites f WHERE f.property_id = p.id), 0) AS favorite_count,
             COALESCE((SELECT COUNT(*) FROM contact_inquiries ci WHERE ci.property_id = p.id), 0) AS inquiry_count,
             COALESCE((SELECT COUNT(*) FROM contact_inquiries ci WHERE ci.property_id = p.id AND ci.appointment_status = 'pending' AND ci.preferred_date IS NOT NULL), 0) AS pending_appointments
@@ -357,6 +359,7 @@ pub async fn get_owner_analytics(
     .await?;
 
     let mut total_views = 0i64;
+    let mut total_shares = 0i64;
     let mut total_favorites = 0i64;
     let mut total_inquiries = 0i64;
     let mut pending_appointments = 0i64;
@@ -367,6 +370,7 @@ pub async fn get_owner_analytics(
         .into_iter()
         .map(|r| {
             total_views += r.view_count;
+            total_shares += r.share_count;
             total_favorites += r.favorite_count;
             total_inquiries += r.inquiry_count;
             pending_appointments += r.pending_appointments;
@@ -382,6 +386,7 @@ pub async fn get_owner_analytics(
                 is_verified: r.is_verified,
                 price: r.price,
                 view_count: r.view_count,
+                share_count: r.share_count,
                 favorite_count: r.favorite_count,
                 inquiry_count: r.inquiry_count,
                 pending_appointments: r.pending_appointments,
@@ -393,10 +398,63 @@ pub async fn get_owner_analytics(
         total_listings,
         verified_listings,
         total_views,
+        total_shares,
         total_favorites,
         total_inquiries,
         pending_appointments,
         properties,
+    })
+}
+
+const ALLOWED_SHARE_CHANNELS: &[&str] = &[
+    "facebook",
+    "line",
+    "x",
+    "whatsapp",
+    "telegram",
+    "copy_link",
+    "copy_caption",
+    "download_card",
+    "native",
+];
+
+pub async fn record_share(
+    pool: &PgPool,
+    property_id: Uuid,
+    user_id: Option<Uuid>,
+    channel: &str,
+) -> AppResult<RecordShareResponse> {
+    let norm = channel.trim().to_ascii_lowercase();
+    if !ALLOWED_SHARE_CHANNELS.contains(&norm.as_str()) {
+        return Err(AppError::Validation(
+            format!("Unsupported share channel '{norm}'"),
+            None,
+        ));
+    }
+
+    let updated: Option<(i64,)> = sqlx::query_as(
+        "UPDATE properties SET share_count = share_count + 1 WHERE id = $1 AND status != 4 RETURNING share_count",
+    )
+    .bind(property_id)
+    .fetch_optional(pool)
+    .await?;
+
+    let (share_count,) =
+        updated.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
+
+    sqlx::query(
+        "INSERT INTO property_shares (property_id, user_id, channel) VALUES ($1, $2, $3)",
+    )
+    .bind(property_id)
+    .bind(user_id)
+    .bind(&norm)
+    .execute(pool)
+    .await?;
+
+    Ok(RecordShareResponse {
+        property_id,
+        share_count,
+        channel: norm,
     })
 }
 

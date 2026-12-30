@@ -169,6 +169,7 @@ pub struct PropertyAnalyticsItem {
     pub is_verified: bool,
     pub price: i64,
     pub view_count: i64,
+    pub share_count: i64,
     pub favorite_count: i64,
     pub inquiry_count: i64,
     pub pending_appointments: i64,
@@ -179,10 +180,24 @@ pub struct OwnerAnalyticsResponse {
     pub total_listings: i64,
     pub verified_listings: i64,
     pub total_views: i64,
+    pub total_shares: i64,
     pub total_favorites: i64,
     pub total_inquiries: i64,
     pub pending_appointments: i64,
     pub properties: Vec<PropertyAnalyticsItem>,
+}
+
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct RecordShareRequest {
+    #[validate(length(min = 1, max = 32))]
+    pub channel: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct RecordShareResponse {
+    pub property_id: Uuid,
+    pub share_count: i64,
+    pub channel: String,
 }
 
 #[cfg(test)]

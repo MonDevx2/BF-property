@@ -138,6 +138,14 @@ pub fn build_router(state: AppState) -> Router {
             "/system/settings",
             put(handlers::admin::update_system_settings),
         )
+        .route(
+            "/bank-rates",
+            get(handlers::admin::list_bank_rates).post(handlers::admin::create_bank_rate),
+        )
+        .route(
+            "/bank-rates/{id}",
+            put(handlers::admin::update_bank_rate).delete(handlers::admin::delete_bank_rate),
+        )
         .layer(SetResponseHeaderLayer::overriding(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-store, no-cache, must-revalidate"),
@@ -163,6 +171,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/properties/{id}/report",
             post(handlers::reports::report_property),
+        )
+        .route(
+            "/properties/{id}/share",
+            post(handlers::properties::record_share),
         )
         .route(
             "/properties/{id}/boost",
@@ -298,6 +310,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/reference/exchange-rates",
             get(handlers::reference::exchange_rates),
+        )
+        .route(
+            "/reference/bank-rates",
+            get(handlers::reference::bank_rates),
         )
         .layer(from_fn_with_state(global_limiter, rate_limit_middleware));
 

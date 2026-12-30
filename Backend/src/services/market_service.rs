@@ -96,6 +96,7 @@ pub async fn get_agent_profile(
                p.address, p.landmark, p.sub_district, p.district, p.province, p.zip_code,
                p.furniture, p.central_services, p.nearby_places, p.first_image, p.outside_images,
                p.inside_images, p.contact_email, u.display_name AS owner_name, p.view_count,
+               p.share_count,
                CASE WHEN f.user_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_favorite,
                p.created_at, p.updated_at
         FROM properties p
@@ -353,4 +354,265 @@ pub async fn estimate_price(
         estimated_max_price: ((mid as f64) * 1.1).round() as i64,
         used_fallback,
     })
+}
+
+struct NormalizedBankRate {
+    code: String,
+    name_th: String,
+    name_en: String,
+    brand_color: String,
+    note_th: String,
+    note_en: String,
+    is_active: bool,
+    sort_order: i32,
+}
+
+fn validate_and_normalize_bank_rate(
+    req: &crate::dto::admin::UpsertBankRateRequest,
+) -> AppResult<NormalizedBankRate> {
+    let code = req.code.trim().to_ascii_uppercase();
+    if code.len() < 2
+        || code.len() > 24
+        || !code
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err(AppError::Validation(
+            "Bank code must be 2-24 ASCII alphanumeric characters, '_' or '-'".to_string(),
+            None,
+        ));
+    }
+
+    let name_th = req.name_th.trim().to_string();
+    let name_en = req.name_en.trim().to_string();
+    if name_th.len() < 2 || name_en.len() < 2 {
+        return Err(AppError::Validation(
+            "Bank Thai and English names are required".to_string(),
+            None,
+        ));
+    }
+
+    let brand_color = req
+        .brand_color
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("#1E4598")
+        .to_ascii_uppercase();
+    let valid_hex = brand_color.len() == 7
+        && brand_color.starts_with('#')
+        && brand_color[1..].bytes().all(|b| b.is_ascii_hexdigit());
+    if !valid_hex {
+        return Err(AppError::Validation(
+            "brand_color must be a valid #RRGGBB hex color".to_string(),
+            None,
+        ));
+    }
+
+    if !req.mrr_rate.is_finite()
+        || !req.promo_rate_3y.is_finite()
+        || !req.effective_rate.is_finite()
+    {
+        return Err(AppError::Validation(
+            "Interest rates must be finite numbers".to_string(),
+            None,
+        ));
+    }
+
+    let note_th = req.note_th.as_deref().unwrap_or("").trim().to_string();
+    let note_en = req.note_en.as_deref().unwrap_or("").trim().to_string();
+    let is_active = req.is_active.unwrap_or(true);
+    let sort_order = req.sort_order.unwrap_or(50);
+
+    Ok(NormalizedBankRate {
+        code,
+        name_th,
+        name_en,
+        brand_color,
+        note_th,
+        note_en,
+        is_active,
+        sort_order,
+    })
+}
+
+fn map_bank_db_err(err: sqlx::Error) -> AppError {
+    if let sqlx::Error::Database(ref db_err) = err {
+        if db_err.code().as_deref() == Some("23505") {
+            return AppError::Conflict("Bank code already exists".to_string());
+        }
+    }
+    AppError::from(err)
+}
+
+pub async fn list_bank_rates(
+    pool: &PgPool,
+    include_inactive: bool,
+) -> AppResult<Vec<crate::models::market::BankInterestRate>> {
+    let items: Vec<crate::models::market::BankInterestRate> = if include_inactive {
+        sqlx::query_as(
+            "SELECT * FROM bank_interest_rates ORDER BY sort_order ASC, code ASC",
+        )
+        .fetch_all(pool)
+        .await?
+    } else {
+        sqlx::query_as(
+            "SELECT * FROM bank_interest_rates WHERE is_active = TRUE ORDER BY sort_order ASC, code ASC",
+        )
+        .fetch_all(pool)
+        .await?
+    };
+    Ok(items)
+}
+
+pub async fn create_bank_rate(
+    pool: &PgPool,
+    admin_id: Uuid,
+    admin_email: &str,
+    req: crate::dto::admin::UpsertBankRateRequest,
+) -> AppResult<crate::models::market::BankInterestRate> {
+    let norm = validate_and_normalize_bank_rate(&req)?;
+
+    let item: crate::models::market::BankInterestRate = sqlx::query_as(
+        r#"
+        INSERT INTO bank_interest_rates (
+            code, name_th, name_en, brand_color,
+            mrr_rate, promo_rate_3y, effective_rate,
+            max_ltv_percent, max_term_years,
+            note_th, note_en, is_active, sort_order
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        RETURNING *
+        "#,
+    )
+    .bind(&norm.code)
+    .bind(&norm.name_th)
+    .bind(&norm.name_en)
+    .bind(&norm.brand_color)
+    .bind(req.mrr_rate)
+    .bind(req.promo_rate_3y)
+    .bind(req.effective_rate)
+    .bind(req.max_ltv_percent)
+    .bind(req.max_term_years)
+    .bind(&norm.note_th)
+    .bind(&norm.note_en)
+    .bind(norm.is_active)
+    .bind(norm.sort_order)
+    .fetch_one(pool)
+    .await
+    .map_err(map_bank_db_err)?;
+
+    let id_str = item.id.to_string();
+    crate::services::audit_service::log_security_event(
+        pool,
+        Some(admin_id),
+        Some(admin_email),
+        "admin.bank_rate.create",
+        Some("bank_interest_rate"),
+        Some(&id_str),
+        serde_json::json!({
+            "code": item.code,
+            "promo_rate_3y": item.promo_rate_3y,
+            "effective_rate": item.effective_rate,
+        }),
+    )
+    .await;
+
+    Ok(item)
+}
+
+pub async fn update_bank_rate(
+    pool: &PgPool,
+    admin_id: Uuid,
+    admin_email: &str,
+    id: Uuid,
+    req: crate::dto::admin::UpsertBankRateRequest,
+) -> AppResult<crate::models::market::BankInterestRate> {
+    let norm = validate_and_normalize_bank_rate(&req)?;
+
+    let item: Option<crate::models::market::BankInterestRate> = sqlx::query_as(
+        r#"
+        UPDATE bank_interest_rates
+        SET code = $2,
+            name_th = $3,
+            name_en = $4,
+            brand_color = $5,
+            mrr_rate = $6,
+            promo_rate_3y = $7,
+            effective_rate = $8,
+            max_ltv_percent = $9,
+            max_term_years = $10,
+            note_th = $11,
+            note_en = $12,
+            is_active = $13,
+            sort_order = $14
+        WHERE id = $1
+        RETURNING *
+        "#,
+    )
+    .bind(id)
+    .bind(&norm.code)
+    .bind(&norm.name_th)
+    .bind(&norm.name_en)
+    .bind(&norm.brand_color)
+    .bind(req.mrr_rate)
+    .bind(req.promo_rate_3y)
+    .bind(req.effective_rate)
+    .bind(req.max_ltv_percent)
+    .bind(req.max_term_years)
+    .bind(&norm.note_th)
+    .bind(&norm.note_en)
+    .bind(norm.is_active)
+    .bind(norm.sort_order)
+    .fetch_optional(pool)
+    .await
+    .map_err(map_bank_db_err)?;
+
+    let item = item.ok_or_else(|| AppError::NotFound("Bank interest rate not found".to_string()))?;
+    let id_str = item.id.to_string();
+    crate::services::audit_service::log_security_event(
+        pool,
+        Some(admin_id),
+        Some(admin_email),
+        "admin.bank_rate.update",
+        Some("bank_interest_rate"),
+        Some(&id_str),
+        serde_json::json!({
+            "code": item.code,
+            "promo_rate_3y": item.promo_rate_3y,
+            "effective_rate": item.effective_rate,
+            "is_active": item.is_active,
+        }),
+    )
+    .await;
+
+    Ok(item)
+}
+
+pub async fn delete_bank_rate(
+    pool: &PgPool,
+    admin_id: Uuid,
+    admin_email: &str,
+    id: Uuid,
+) -> AppResult<()> {
+    let deleted: Option<(String,)> =
+        sqlx::query_as("DELETE FROM bank_interest_rates WHERE id = $1 RETURNING code")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+
+    let (code,) =
+        deleted.ok_or_else(|| AppError::NotFound("Bank interest rate not found".to_string()))?;
+    let id_str = id.to_string();
+    crate::services::audit_service::log_security_event(
+        pool,
+        Some(admin_id),
+        Some(admin_email),
+        "admin.bank_rate.delete",
+        Some("bank_interest_rate"),
+        Some(&id_str),
+        serde_json::json!({ "code": code }),
+    )
+    .await;
+
+    Ok(())
 }

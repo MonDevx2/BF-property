@@ -100,3 +100,33 @@ pub struct UpdateSystemSettingsRequest {
     ))]
     pub announcement_text: Option<String>,
 }
+
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct UpsertBankRateRequest {
+    #[validate(length(min = 2, max = 24))]
+    pub code: String,
+    #[validate(length(min = 2, max = 120))]
+    pub name_th: String,
+    #[validate(length(min = 2, max = 120))]
+    pub name_en: String,
+    #[validate(length(max = 16))]
+    pub brand_color: Option<String>,
+    #[validate(range(min = 0.0, max = 25.0))]
+    pub mrr_rate: f64,
+    #[validate(range(min = 0.0, max = 25.0))]
+    pub promo_rate_3y: f64,
+    #[validate(range(min = 0.0, max = 25.0))]
+    pub effective_rate: f64,
+    #[validate(range(min = 10, max = 110))]
+    pub max_ltv_percent: i32,
+    #[validate(range(min = 1, max = 45))]
+    pub max_term_years: i32,
+    #[validate(length(max = 400))]
+    pub note_th: Option<String>,
+    #[validate(length(max = 400))]
+    pub note_en: Option<String>,
+    pub is_active: Option<bool>,
+    #[validate(range(min = 0, max = 999))]
+    pub sort_order: Option<i32>,
+}
+

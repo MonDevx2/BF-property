@@ -324,3 +324,30 @@ npm run build
 - **Live Verification**: `test_live_chat_ws.py` **20/20 passed** (รวม viewing card `message_updated`, `?q=`, block/unblock, `/agents`, `/market-stats`, Dynamic OG PNG `200 image/png` 190,744 B) · `run_live_pentest.py` **36/36 passed**
 
 
+
+---
+
+## 15. Social Media Share Tracking, Agent Certificate OG & Configurable Bank Rates (v2.4)
+
+### 15.1 Database Migration (`20260105000006_v2_4_social_share_and_bank_rates.sql`)
+- เพิ่มคอลัมน์ `properties.share_count BIGINT NOT NULL DEFAULT 0`
+- สร้างตาราง `property_shares (id, property_id, user_id, channel, created_at)` พร้อม index `idx_property_shares_property`
+- สร้างตาราง `bank_interest_rates (id, code UNIQUE, name_th, name_en, brand_color, mrr_rate, promo_rate_3y, effective_rate, max_ltv_percent, max_term_years, note_th, note_en, is_active, sort_order, created_at, updated_at)` พร้อม trigger `set_updated_at()`
+- Seed ข้อมูลธนาคารไทย 8 แห่งแบบ idempotent (`ON CONFLICT (code) DO NOTHING`): `GHB`, `GSB`, `KTB`, `KBANK`, `SCB`, `BBL`, `BAY`, `TTB`
+
+### 15.2 Rust API Endpoints (OpenAPI `2.4.0`)
+- `POST /api/v1/properties/{id}/share` (rate-limited): ตรวจ allowlist ของ `channel` (`facebook`, `line`, `x`, `whatsapp`, `telegram`, `copy_link`, `copy_caption`, `download_card`, `native`), เพิ่ม `share_count` เฉพาะประกาศที่ไม่ใช่ private และบันทึกลง `property_shares`
+- `GET /api/v1/properties/mine/analytics`: คืนค่า `total_shares` และ `share_count` รายประกาศ
+- `GET /api/v1/reference/bank-rates`: คืนรายการธนาคารที่ `is_active = TRUE` เรียงตาม `sort_order ASC, code ASC`
+- `GET/POST /api/v1/admin/bank-rates` และ `PUT/DELETE /api/v1/admin/bank-rates/{id}` (`AdminUser` เท่านั้น): ตรวจ `code` (ASCII alphanumeric/`_`/`-`), `brand_color` (`#RRGGBB`), ช่วงอัตราดอกเบี้ย `0.0..=25.0` (finite), LTV `10..=110`, ระยะกู้ `1..=45` ปี พร้อมบันทึก `security_audit_logs` (`admin.bank_rate.{create,update,delete}`)
+
+### 15.3 Next.js SSR Web (`src/lib/social-share.ts`, `SocialShareModal`, `agents/[id]/opengraph-image.tsx`)
+- `buildSocialShareUrls()` ตรวจ `isValidShareUrl()` และสร้าง HTTPS URL ที่ encode ถูกต้องสำหรับ LINE, Facebook, X, WhatsApp, Telegram (เปิดด้วย `noopener,noreferrer`)
+- `src/app/agents/[id]/opengraph-image.tsx`: Node.js runtime `ImageResponse` (1200×630 PNG) ใช้ฟอนต์ `LINESeedSansTH-{Regular,Bold}.ttf` เรนเดอร์การ์ด Verified Agent Certificate (ไม่ดึง dynamic font ภายนอก)
+- `LoanCalculator.tsx`: รับ `initialBankRates` จาก SSR (`fetchBankRates()`), มีโหมด `3Y Promo` / `Long-Term`, ข้อมูล MRR/LTV/Term, คำเตือนเงินดาวน์ขั้นต่ำตาม LTV และตาราง `Compare All Banks`
+- `AdminClient.tsx`: เพิ่มแท็บ `bankRates` สำหรับ CRUD ธนาคารและ toggle เปิด-ปิดการแสดงผล
+
+### 15.4 ผลตรวจสอบล่าสุด v2.4
+- **Backend**: `cargo clippy --all-targets -- -D warnings` **0 errors, 0 warnings** · `cargo test` (`bfproperty_test`) **41/41 passed** (รวม `v2_4_features`) · `cargo build` **clean**
+- **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **35/35 passed** (6 files) · `next build` **34 routes clean** (รวม `/agents/[id]/opengraph-image`)
+- **Live Verification**: `test_live_v2_4.py` **23/23 passed** (รวม Agent OG PNG `200 image/png` 118,293 B) · `test_live_chat_ws.py` **20/20 passed** · `run_live_pentest.py` **36/36 passed**

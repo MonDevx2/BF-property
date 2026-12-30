@@ -9,6 +9,7 @@ import { SignInForm, SignUpForm } from '@/components/AuthForms';
 import { SearchFilters } from '@/components/SearchFilters';
 import { ChatClient } from '@/components/ChatClient';
 import { MarketBenchmarkCard } from '@/components/MarketBenchmarkCard';
+import { SocialShareModal } from '@/components/SocialShareModal';
 import { VirtualTourViewer } from '@/components/VirtualTourViewer';
 import type { Property } from '@/lib/types';
 
@@ -272,5 +273,81 @@ describe('Next.js components', () => {
     const iframe = document.querySelector('iframe');
     expect(iframe).not.toBeNull();
     expect(iframe?.getAttribute('src')).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+  });
+
+  it('renders SocialShareModal with 5 social platforms, caption, PNG download, and callback', () => {
+    const onChannel = vi.fn();
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    renderWithShell(
+      <SocialShareModal
+        open
+        onClose={vi.fn()}
+        title="Share to Social Media"
+        shareTitle="Modern Chiang Mai Home"
+        shareUrl="https://bf-property.example/properties/modern-chiang-mai-home"
+        ogImageUrl="/properties/modern-chiang-mai-home/opengraph-image"
+        caption="Check out Modern Chiang Mai Home #BFproperty"
+        hashtags={['BFproperty']}
+        onChannelAction={onChannel}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Share on LINE' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share on Facebook' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share on X' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share on WhatsApp' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share on Telegram' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copy Post Caption/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Download Card PNG/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Share on LINE' }));
+    expect(onChannel).toHaveBeenCalledWith('line');
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    openSpy.mockRestore();
+  });
+
+  it('allows selecting a bank rate, toggling promo vs effective, and comparing all banks in LoanCalculator', () => {
+    const banks = [
+      {
+        id: 'b1',
+        code: 'GHB',
+        name_th: 'ธอส.',
+        name_en: 'GH Bank (GHB)',
+        brand_color: '#F97316',
+        mrr_rate: 6.545,
+        promo_rate_3y: 2.9,
+        effective_rate: 4.65,
+        max_ltv_percent: 100,
+        max_term_years: 40,
+        note_th: 'โปร 3 ปี',
+        note_en: '3Y promo',
+        is_active: true,
+        sort_order: 1,
+      },
+      {
+        id: 'b2',
+        code: 'KBANK',
+        name_th: 'กสิกรไทย',
+        name_en: 'Kasikornbank (KBank)',
+        brand_color: '#138F2D',
+        mrr_rate: 7.18,
+        promo_rate_3y: 3.25,
+        effective_rate: 5.1,
+        max_ltv_percent: 90,
+        max_term_years: 30,
+        note_th: 'โปร 3 ปี',
+        note_en: '3Y promo',
+        is_active: true,
+        sort_order: 2,
+      },
+    ];
+    renderWithShell(<LoanCalculator defaultPrice={4_000_000} initialBankRates={banks} />);
+    const payment = screen.getByTestId('monthly-payment');
+    const ghbPromoPay = payment.textContent;
+    fireEvent.click(screen.getByTestId('bank-chip-KBANK'));
+    expect(payment.textContent).not.toEqual(ghbPromoPay);
+    const kbankPromoPay = payment.textContent;
+    fireEvent.click(screen.getByRole('button', { name: /Long-Term/i }));
+    expect(payment.textContent).not.toEqual(kbankPromoPay);
+    fireEvent.click(screen.getByRole('button', { name: /Compare All Banks/i }));
+    expect(screen.getByText('Lowest Payment')).toBeInTheDocument();
   });
 });

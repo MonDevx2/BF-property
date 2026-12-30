@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, BadgeCheck, Building2, Eye, ShieldCheck, Sparkles, TrendingUp } from 'lucide-react';
@@ -5,8 +6,40 @@ import { fetchAgentProfile, getPreferences } from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
 import { resolveImageUrl } from '@/lib/property-helpers';
 import { PropertyCard } from '@/components/PropertyCard';
+import { AgentShareButton } from '@/components/AgentShareButton';
 
 export const dynamic = 'force-dynamic';
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const profile = await fetchAgentProfile(id);
+  if (!profile) return { title: 'Agent Not Found | BF-property' };
+  const title = `${profile.agent.display_name} | BF-property`;
+  const description =
+    profile.agent.bio?.slice(0, 150) ||
+    `${profile.agent.agency_name || 'Verified Real Estate Advisor'} · ${profile.stats.total_listings} listings`;
+  const ogImage = `/agents/${encodeURIComponent(id)}/opengraph-image`;
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: 'profile',
+      images: [{ url: ogImage, width: 1200, height: 630, alt: profile.agent.display_name }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description,
+      images: [ogImage],
+    },
+  };
+}
 
 export default async function AgentProfilePage({
   params,
@@ -31,7 +64,7 @@ export default async function AgentProfilePage({
         style={{
           padding: '1.5rem',
           display: 'grid',
-          gridTemplateColumns: 'auto 1fr',
+          gridTemplateColumns: 'auto 1fr auto',
           gap: '1.25rem',
           alignItems: 'center',
         }}
@@ -75,6 +108,9 @@ export default async function AgentProfilePage({
             </span>
           </div>
           {agent.bio ? <p style={{ margin: '0.25rem 0 0', lineHeight: 1.5 }}>{agent.bio}</p> : null}
+        </div>
+        <div style={{ alignSelf: 'flex-start' }}>
+          <AgentShareButton agent={agent} />
         </div>
       </section>
 

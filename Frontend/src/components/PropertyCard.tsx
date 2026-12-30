@@ -11,10 +11,11 @@ import {
   Heart,
   MapPin,
   Maximize2,
+  Share2,
   Sparkles,
   TrendingDown,
 } from 'lucide-react';
-import type { Property } from '@/lib/types';
+import type { ApiResponse, Property, SocialShareChannel } from '@/lib/types';
 import { useApp } from './AppShell';
 import { formatPrice } from '@/lib/currency';
 import {
@@ -24,7 +25,9 @@ import {
   getStatusMeta,
   resolveImageUrl,
 } from '@/lib/property-helpers';
+import { buildPropertyShareCaption } from '@/lib/social-share';
 import { apiProxy } from '@/lib/api-client';
+import { SocialShareModal } from './SocialShareModal';
 import styles from './PropertyCard.module.css';
 
 interface PropertyCardProps {
@@ -37,6 +40,7 @@ export function PropertyCard({ property, onFavoriteChanged, footerActions }: Pro
   const { user, locale, currency, exchangeRates, dict, toast, compareItems, toggleCompare } = useApp();
   const [favorite, setFavorite] = useState(property.is_favorite);
   const [busy, setBusy] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   const intent = property.listing_intent === 'rent' ? 'rent' : 'sale';
   const statusMeta = getStatusMeta(property.status, locale, intent);
@@ -144,6 +148,16 @@ export function PropertyCard({ property, onFavoriteChanged, footerActions }: Pro
           >
             <GitCompareArrows size={13} />
           </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            style={{ padding: '0.2rem 0.45rem', fontSize: '0.72rem', flexShrink: 0 }}
+            onClick={() => setShareOpen(true)}
+            title={dict.shareSocialTitle}
+            aria-label={dict.share}
+          >
+            <Share2 size={13} />
+          </button>
         </div>
 
         <div className={styles.location}>
@@ -186,6 +200,35 @@ export function PropertyCard({ property, onFavoriteChanged, footerActions }: Pro
 
         {footerActions ? <div className={styles.actions}>{footerActions}</div> : null}
       </div>
+      {shareOpen ? (
+        <SocialShareModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          title={dict.shareSocialTitle}
+          shareTitle={property.name}
+          shareUrl={
+            typeof window !== 'undefined'
+              ? `${window.location.origin}/properties/${encodeURIComponent(property.slug)}`
+              : `/properties/${encodeURIComponent(property.slug)}`
+          }
+          ogImageUrl={`/properties/${encodeURIComponent(property.slug)}/opengraph-image`}
+          downloadFilename={`bf-property-${property.slug}.png`}
+          {...buildPropertyShareCaption(property, {
+            formattedPrice: `${formatPrice(property.price, currency, locale, exchangeRates.rates)}${rentSuffix}`,
+            url:
+              typeof window !== 'undefined'
+                ? `${window.location.origin}/properties/${encodeURIComponent(property.slug)}`
+                : `https://bf-property.local/properties/${encodeURIComponent(property.slug)}`,
+            locale,
+          })}
+          onChannelAction={(channel: SocialShareChannel) => {
+            void apiProxy<ApiResponse<{ share_count: number }>>(`properties/${property.id}/share`, {
+              method: 'POST',
+              body: JSON.stringify({ channel }),
+            }).catch(() => undefined);
+          }}
+        />
+      ) : null}
     </article>
   );
 }

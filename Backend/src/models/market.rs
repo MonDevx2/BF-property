@@ -70,3 +70,24 @@ pub struct PriceEstimateResponse {
     pub estimated_max_price: i64,
     pub used_fallback: bool,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, ToSchema)]
+pub struct BankInterestRate {
+    pub id: Uuid,
+    pub code: String,
+    pub name_th: String,
+    pub name_en: String,
+    pub brand_color: String,
+    pub mrr_rate: f64,
+    pub promo_rate_3y: f64,
+    pub effective_rate: f64,
+    pub max_ltv_percent: i32,
+    pub max_term_years: i32,
+    pub note_th: String,
+    pub note_en: String,
+    pub is_active: bool,
+    pub sort_order: i32,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+

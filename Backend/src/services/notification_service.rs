@@ -456,6 +456,7 @@ mod tests {
             contact_email: "a@b.com".into(),
             owner_name: "Owner".into(),
             view_count: 0,
+            share_count: 0,
             is_favorite: false,
             created_at: Utc::now(),
             updated_at: Utc::now(),

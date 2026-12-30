@@ -51,3 +51,16 @@ pub async fn exchange_rates(
     let dto = state.exchange_rates.get_rates(force_refresh).await;
     Json(ApiResponse::new(dto))
 }
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/reference/bank-rates",
+    tag = "Reference",
+    responses((status = 200, description = "Active configurable Thai bank mortgage interest rates", body = ApiResponse<Vec<crate::models::market::BankInterestRate>>))
+)]
+pub async fn bank_rates(
+    State(state): State<AppState>,
+) -> crate::error::AppResult<Json<ApiResponse<Vec<crate::models::market::BankInterestRate>>>> {
+    let items = crate::services::market_service::list_bank_rates(&state.pool, false).await?;
+    Ok(Json(ApiResponse::new(items)))
+}

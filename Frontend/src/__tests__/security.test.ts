@@ -6,6 +6,7 @@ import {
   safeJsonLd,
   sanitizeInternalLink,
 } from '@/lib/property-helpers';
+import { buildSocialShareUrls, isValidShareUrl } from '@/lib/social-share';
 import { validateProxyPath, verifyCsrfOrigin } from '@/lib/bff-helpers';
 
 describe('Security helpers', () => {
@@ -70,6 +71,29 @@ describe('Security helpers', () => {
     expect(validateProxyPath(['unknown', 'route'])).toBeNull();
     expect(validateProxyPath(['properties', 'a%2fb'])).toBeNull();
     expect(validateProxyPath([])).toBeNull();
+  });
+
+  it('builds encoded HTTPS social share URLs and rejects unsafe schemes', () => {
+    expect(isValidShareUrl('https://bf-property.example/properties/villa-1')).toBe(true);
+    expect(isValidShareUrl('http://localhost:3000/properties/villa-1')).toBe(true);
+    expect(isValidShareUrl('javascript:alert(1)')).toBe(false);
+    expect(isValidShareUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
+    expect(
+      buildSocialShareUrls({ url: 'javascript:alert(1)', title: 'Bad', caption: 'Bad' })
+    ).toBeNull();
+
+    const targets = buildSocialShareUrls({
+      url: 'https://bf-property.example/properties/grand-villa?ref=social',
+      title: 'Grand Villa Bangkok',
+      caption: 'Check out Grand Villa Bangkok',
+      hashtags: ['#BFproperty', 'Bangkok'],
+    });
+    expect(targets).not.toBeNull();
+    expect(new URL(targets!.facebook).origin).toBe('https://www.facebook.com');
+    expect(new URL(targets!.line).origin).toBe('https://social-plugins.line.me');
+    expect(new URL(targets!.x).origin).toBe('https://twitter.com');
+    expect(new URL(targets!.whatsapp).origin).toBe('https://wa.me');
+    expect(new URL(targets!.telegram).origin).toBe('https://t.me');
   });
 
   it('blocks cross-site CSRF requests on state-changing methods', () => {

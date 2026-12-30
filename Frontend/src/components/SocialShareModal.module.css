@@ -1,0 +1,120 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 1250;
+}
+
+.card {
+  width: 100%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  padding: 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.95rem;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.header h3 {
+  margin: 0;
+  font-size: 1.12rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.preview {
+  width: 100%;
+  aspect-ratio: 1200 / 630;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.channelGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.channelBtn {
+  border: none;
+  border-radius: 10px;
+  padding: 0.62rem 0.35rem;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+
+.channelBtn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+}
+
+.channelBadge {
+  font-size: 0.85rem;
+  letter-spacing: -0.02em;
+}
+
+.linkRow {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.linkRow input {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.84rem;
+}
+
+.captionBox {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  font-size: 0.84rem;
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.actionsLeft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (max-width: 520px) {
+  .channelGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -1,7 +1,7 @@
 use crate::dto::admin::{
     AdminOverviewResponse, AdminPropertyItem, AdminUserItem, FeaturePropertyRequest,
     UpdateChatReportRequest, UpdateSystemSettingsRequest, UpdateUserRoleRequest,
-    VerifyAgentRequest, VerifyPropertyRequest,
+    UpsertBankRateRequest, VerifyAgentRequest, VerifyPropertyRequest,
 };
 use crate::dto::alert::CreateSavedSearchRequest;
 use crate::dto::auth::{
@@ -23,7 +23,8 @@ use crate::dto::inquiry::{
 };
 use crate::dto::property::{
     BoostPropertyRequest, CreatePropertyRequest, FavoriteToggleResponse, OwnerAnalyticsResponse,
-    PropertyAnalyticsItem, UpdatePropertyStatusRequest, UploadImagesResponse,
+    PropertyAnalyticsItem, RecordShareRequest, RecordShareResponse, UpdatePropertyStatusRequest,
+    UploadImagesResponse,
 };
 use crate::dto::report::{CreatePropertyReportRequest, UpdateReportStatusRequest};
 use crate::dto::user::UpdateProfileRequest;
@@ -38,7 +39,7 @@ use crate::models::inquiry::{
     ContactInquiry, InquiryReply, InquiryThreadSummary, MyInquiriesResponse, Subscription,
 };
 use crate::models::market::{
-    AgentProfileResponse, AgentProfileStats, AgentSummary, MarketStatsResponse,
+    AgentProfileResponse, AgentProfileStats, AgentSummary, BankInterestRate, MarketStatsResponse,
     PriceEstimateResponse,
 };
 use crate::models::property::{ImageItem, NearbyPlace, PropertyDto};
@@ -72,7 +73,7 @@ impl Modify for SecurityAddon {
 #[openapi(
     info(
         title = "BF-property REST API",
-        version = "2.3.0",
+        version = "2.4.0",
         description = "Standardized Rust (Axum + SQLx + PostgreSQL + WebSocket) REST API for BF-property Web & Mobile"
     ),
     modifiers(&SecurityAddon),
@@ -106,6 +107,7 @@ impl Modify for SecurityAddon {
         handlers::properties::update_property,
         handlers::properties::update_status,
         handlers::properties::delete_property,
+        handlers::properties::record_share,
         handlers::uploads::upload_images,
         handlers::favorites::list_favorites,
         handlers::favorites::add_favorite,
@@ -151,10 +153,15 @@ impl Modify for SecurityAddon {
         handlers::admin::update_chat_report,
         handlers::admin::list_audit_logs,
         handlers::admin::update_system_settings,
+        handlers::admin::list_bank_rates,
+        handlers::admin::create_bank_rate,
+        handlers::admin::update_bank_rate,
+        handlers::admin::delete_bank_rate,
         handlers::subscriptions::subscribe,
         handlers::reference::provinces,
         handlers::reference::options,
         handlers::reference::exchange_rates,
+        handlers::reference::bank_rates,
     ),
     components(schemas(
         ErrorBody,
@@ -182,6 +189,8 @@ impl Modify for SecurityAddon {
         CreatePropertyRequest,
         UpdatePropertyStatusRequest,
         BoostPropertyRequest,
+        RecordShareRequest,
+        RecordShareResponse,
         FavoriteToggleResponse,
         UploadImagesResponse,
         PropertyAnalyticsItem,
@@ -189,6 +198,7 @@ impl Modify for SecurityAddon {
         AgentSummary,
         AgentProfileStats,
         AgentProfileResponse,
+        BankInterestRate,
         MarketStatsResponse,
         PriceEstimateResponse,
         ContactInquiry,
@@ -229,6 +239,7 @@ impl Modify for SecurityAddon {
         VerifyAgentRequest,
         UpdateChatReportRequest,
         UpdateSystemSettingsRequest,
+        UpsertBankRateRequest,
         Subscription,
         SubscribeRequest,
         LabeledOption,
@@ -243,10 +254,13 @@ impl Modify for SecurityAddon {
         ApiResponse<PropertyDto>,
         ApiResponse<Vec<PropertyDto>>,
         ApiResponse<FavoriteToggleResponse>,
+        ApiResponse<RecordShareResponse>,
         ApiResponse<UploadImagesResponse>,
         ApiResponse<OwnerAnalyticsResponse>,
         ApiResponse<Vec<AgentSummary>>,
         ApiResponse<AgentProfileResponse>,
+        ApiResponse<BankInterestRate>,
+        ApiResponse<Vec<BankInterestRate>>,
         ApiResponse<MarketStatsResponse>,
         ApiResponse<PriceEstimateResponse>,
         ApiResponse<ContactInquiry>,

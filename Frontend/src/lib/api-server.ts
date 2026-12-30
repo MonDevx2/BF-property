@@ -213,3 +213,11 @@ export async function fetchMarketStats(
   return res?.data ?? null;
 }
 
+export async function fetchBankRates(): Promise<import('./types').BankInterestRate[]> {
+  const res = await serverFetch<ApiResponse<import('./types').BankInterestRate[]>>(
+    '/reference/bank-rates'
+  );
+  return res?.data ?? [];
+}
+
+

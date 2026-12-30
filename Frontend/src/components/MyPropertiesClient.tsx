@@ -2,10 +2,13 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BarChart3, Eye, Heart, Home, MessageSquare, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
-import type { ApiResponse, ContactInquiry, OwnerAnalytics, Property } from '@/lib/types';
+import { BarChart3, Eye, Heart, Home, MessageSquare, Pencil, Plus, Share2, Sparkles, Trash2 } from 'lucide-react';
+import type { ApiResponse, ContactInquiry, OwnerAnalytics, Property, SocialShareChannel } from '@/lib/types';
 import { useApp } from './AppShell';
 import { PropertyCard } from './PropertyCard';
+import { SocialShareModal } from './SocialShareModal';
+import { formatPrice } from '@/lib/currency';
+import { buildPropertyShareCaption } from '@/lib/social-share';
 import { apiProxy } from '@/lib/api-client';
 
 export function MyPropertiesClient({
@@ -15,12 +18,13 @@ export function MyPropertiesClient({
   initialItems: Property[];
   analytics: OwnerAnalytics | null;
 }) {
-  const { dict, toast } = useApp();
+  const { dict, toast, locale, currency, exchangeRates } = useApp();
   const [items, setItems] = useState(initialItems);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Property | null>(null);
   const [inquiriesTarget, setInquiriesTarget] = useState<Property | null>(null);
+  const [shareTarget, setShareTarget] = useState<Property | null>(null);
   const [inquiries, setInquiries] = useState<ContactInquiry[]>([]);
   const [loadingInq, setLoadingInq] = useState(false);
 
@@ -117,6 +121,12 @@ export function MyPropertiesClient({
             </div>
             <div className="card" style={{ padding: '0.85rem', background: 'var(--surface-alt)' }}>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                <Share2 size={13} /> {dict.sharesCountLabel}
+              </div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{(analytics.total_shares ?? 0).toLocaleString()}</div>
+            </div>
+            <div className="card" style={{ padding: '0.85rem', background: 'var(--surface-alt)' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
                 <Heart size={13} /> {dict.totalFavorites}
               </div>
               <div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{analytics.total_favorites}</div>
@@ -149,7 +159,7 @@ export function MyPropertiesClient({
                       <div style={{ width: `${pct}%`, height: '100%', background: 'var(--primary)', borderRadius: 999 }} />
                     </div>
                     <span style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                      {p.view_count} {dict.views} · {p.favorite_count} ♥ · {p.inquiry_count} ✉
+                      {p.view_count} {dict.views} · {p.share_count ?? 0} ↗ · {p.favorite_count} ♥ · {p.inquiry_count} ✉
                     </span>
                   </div>
                 );
@@ -225,6 +235,9 @@ export function MyPropertiesClient({
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => openInquiries(prop)}>
                     <MessageSquare size={13} /> {dict.viewInquiries}
                   </button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShareTarget(prop)}>
+                    <Share2 size={13} /> {dict.share}
+                  </button>
                   <button type="button" className="btn btn-danger btn-sm" onClick={() => setDeleteTarget(prop)}>
                     <Trash2 size={13} />
                   </button>
@@ -289,6 +302,36 @@ export function MyPropertiesClient({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {shareTarget ? (
+        <SocialShareModal
+          open={Boolean(shareTarget)}
+          onClose={() => setShareTarget(null)}
+          title={dict.shareSocialTitle}
+          shareTitle={shareTarget.name}
+          shareUrl={
+            typeof window !== 'undefined'
+              ? `${window.location.origin}/properties/${encodeURIComponent(shareTarget.slug)}`
+              : `/properties/${encodeURIComponent(shareTarget.slug)}`
+          }
+          ogImageUrl={`/properties/${encodeURIComponent(shareTarget.slug)}/opengraph-image`}
+          downloadFilename={`bf-property-${shareTarget.slug}.png`}
+          {...buildPropertyShareCaption(shareTarget, {
+            formattedPrice: formatPrice(shareTarget.price, currency, locale, exchangeRates.rates),
+            url:
+              typeof window !== 'undefined'
+                ? `${window.location.origin}/properties/${encodeURIComponent(shareTarget.slug)}`
+                : `https://bf-property.local/properties/${encodeURIComponent(shareTarget.slug)}`,
+            locale,
+          })}
+          onChannelAction={(channel: SocialShareChannel) => {
+            void apiProxy(`properties/${shareTarget.id}/share`, {
+              method: 'POST',
+              body: JSON.stringify({ channel }),
+            }).catch(() => undefined);
+          }}
+        />
       ) : null}
     </div>
   );

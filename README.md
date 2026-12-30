@@ -8,12 +8,12 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![Next.js](https://img.shields.io/badge/Next.js-16.5%20SSR-000000?logo=next.js&logoColor=white)](Frontend/package.json)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1%20Swagger-0d9488?logo=swagger&logoColor=white)](Backend/src/openapi.rs)
-[![Tests](https://img.shields.io/badge/Tests-72%2F72%20Passing-16a34a)](#testing--quality-checks)
+[![Tests](https://img.shields.io/badge/Tests-76%2F76%20Passing-16a34a)](#testing--quality-checks)
 [![Security](https://img.shields.io/badge/OWASP%20Pentest-20%2F20%20Fixed-059669)](docs/SECURITY_PENTEST_REPORT.md)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-100% local-first · Native PostgreSQL Auth (no Firebase / no Facebook Login) · Real-time Chat & Rich Cards · Agent Profiles & Market Benchmark · 360° Virtual Tour · Dynamic OG Cards · Real-time THB/USD/CNY FX · LINE Seed Sans TH
+100% local-first · Native PostgreSQL Auth · Real-time Rich Chat · Agent Profiles & Certificate OG Cards · Social Media Share · Configurable Thai Bank Mortgage Rates · 360° Virtual Tour · Real-time THB/USD/CNY FX · LINE Seed Sans TH
 
 [Preview](#preview) · [Documentation](#documentation) · [Quick Start](#quick-start) · [Configuration](#configuration) · [API](#api-overview) · [Testing](#testing--quality-checks)
 

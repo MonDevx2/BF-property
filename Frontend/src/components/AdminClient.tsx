@@ -2,13 +2,14 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, Sparkles, Trash2 } from 'lucide-react';
+import { BadgeCheck, Landmark, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type {
   AdminOverview,
   AdminPropertyItem,
   AdminReportItem,
   AdminUserItem,
   ApiResponse,
+  BankInterestRate,
   ChatReportItem,
   PaginatedResponse,
   SystemStatus,
@@ -16,7 +17,23 @@ import type {
 import { useApp } from './AppShell';
 import { apiProxy } from '@/lib/api-client';
 
-type TabKey = 'overview' | 'properties' | 'reports' | 'chatReports' | 'users' | 'settings';
+type TabKey = 'overview' | 'properties' | 'reports' | 'chatReports' | 'users' | 'bankRates' | 'settings';
+
+const EMPTY_BANK_FORM = {
+  code: '',
+  name_th: '',
+  name_en: '',
+  brand_color: '#1E4598',
+  mrr_rate: '7.00',
+  promo_rate_3y: '3.10',
+  effective_rate: '4.95',
+  max_ltv_percent: '90',
+  max_term_years: '30',
+  note_th: '',
+  note_en: '',
+  is_active: true,
+  sort_order: '10',
+};
 
 export function AdminClient({
   initialOverview,
@@ -32,6 +49,10 @@ export function AdminClient({
   const [reports, setReports] = useState<AdminReportItem[]>([]);
   const [chatReports, setChatReports] = useState<ChatReportItem[]>([]);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [bankRates, setBankRates] = useState<BankInterestRate[]>([]);
+  const [bankFormOpen, setBankFormOpen] = useState(false);
+  const [editingBankId, setEditingBankId] = useState<string | null>(null);
+  const [bankForm, setBankForm] = useState(EMPTY_BANK_FORM);
   const [maintenance, setMaintenance] = useState(initialStatus.maintenance);
   const [annActive, setAnnActive] = useState(initialStatus.announcement.active);
   const [annText, setAnnText] = useState(initialStatus.announcement.text ?? '');
@@ -58,6 +79,9 @@ export function AdminClient({
           `admin/users?limit=50${search ? `&search=${encodeURIComponent(search)}` : ''}`
         );
         setUsers(res.data);
+      } else if (t === 'bankRates') {
+        const res = await apiProxy<ApiResponse<BankInterestRate[]>>('admin/bank-rates');
+        setBankRates(res.data);
       }
     } catch {
       toast(dict.contactError, 'error');
@@ -157,6 +181,108 @@ export function AdminClient({
     }
   };
 
+  const openNewBank = () => {
+    setEditingBankId(null);
+    setBankForm(EMPTY_BANK_FORM);
+    setBankFormOpen(true);
+  };
+
+  const openEditBank = (b: BankInterestRate) => {
+    setEditingBankId(b.id);
+    setBankForm({
+      code: b.code,
+      name_th: b.name_th,
+      name_en: b.name_en,
+      brand_color: b.brand_color,
+      mrr_rate: String(b.mrr_rate),
+      promo_rate_3y: String(b.promo_rate_3y),
+      effective_rate: String(b.effective_rate),
+      max_ltv_percent: String(b.max_ltv_percent),
+      max_term_years: String(b.max_term_years),
+      note_th: b.note_th,
+      note_en: b.note_en,
+      is_active: b.is_active,
+      sort_order: String(b.sort_order),
+    });
+    setBankFormOpen(true);
+  };
+
+  const saveBankRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const payload = {
+      code: bankForm.code.trim().toUpperCase(),
+      name_th: bankForm.name_th.trim(),
+      name_en: bankForm.name_en.trim(),
+      brand_color: bankForm.brand_color.trim() || '#1E4598',
+      mrr_rate: Number(bankForm.mrr_rate),
+      promo_rate_3y: Number(bankForm.promo_rate_3y),
+      effective_rate: Number(bankForm.effective_rate),
+      max_ltv_percent: Math.round(Number(bankForm.max_ltv_percent)),
+      max_term_years: Math.round(Number(bankForm.max_term_years)),
+      note_th: bankForm.note_th.trim(),
+      note_en: bankForm.note_en.trim(),
+      is_active: bankForm.is_active,
+      sort_order: Math.round(Number(bankForm.sort_order) || 50),
+    };
+    try {
+      if (editingBankId) {
+        const res = await apiProxy<ApiResponse<BankInterestRate>>(`admin/bank-rates/${editingBankId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        });
+        setBankRates((prev) => prev.map((r) => (r.id === editingBankId ? res.data : r)).sort((a, b) => a.sort_order - b.sort_order));
+      } else {
+        const res = await apiProxy<ApiResponse<BankInterestRate>>('admin/bank-rates', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        setBankRates((prev) => [...prev, res.data].sort((a, b) => a.sort_order - b.sort_order));
+      }
+      setBankFormOpen(false);
+      setEditingBankId(null);
+      toast(dict.saveChanges, 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : dict.contactError, 'error');
+    }
+  };
+
+  const toggleBankActive = async (b: BankInterestRate) => {
+    try {
+      const res = await apiProxy<ApiResponse<BankInterestRate>>(`admin/bank-rates/${b.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          code: b.code,
+          name_th: b.name_th,
+          name_en: b.name_en,
+          brand_color: b.brand_color,
+          mrr_rate: b.mrr_rate,
+          promo_rate_3y: b.promo_rate_3y,
+          effective_rate: b.effective_rate,
+          max_ltv_percent: b.max_ltv_percent,
+          max_term_years: b.max_term_years,
+          note_th: b.note_th,
+          note_en: b.note_en,
+          is_active: !b.is_active,
+          sort_order: b.sort_order,
+        }),
+      });
+      setBankRates((prev) => prev.map((r) => (r.id === b.id ? res.data : r)));
+      toast(dict.saveChanges, 'success');
+    } catch {
+      toast(dict.contactError, 'error');
+    }
+  };
+
+  const deleteBankRate = async (id: string) => {
+    try {
+      await apiProxy(`admin/bank-rates/${id}`, { method: 'DELETE' });
+      setBankRates((prev) => prev.filter((r) => r.id !== id));
+      toast(dict.deleteListing, 'success');
+    } catch {
+      toast(dict.contactError, 'error');
+    }
+  };
+
   const saveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -180,6 +306,7 @@ export function AdminClient({
     { key: 'reports', label: `${dict.adminReports} (${overview.open_reports})` },
     { key: 'chatReports', label: dict.adminChatReports },
     { key: 'users', label: dict.adminUsers },
+    { key: 'bankRates', label: dict.adminBankRates },
     { key: 'settings', label: dict.adminSettings },
   ];
 
@@ -356,6 +483,146 @@ export function AdminClient({
               ))}
             </tbody>
           </table>
+        </div>
+      ) : null}
+
+      {tab === 'bankRates' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <h2 style={{ margin: 0, fontSize: '1.1rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Landmark size={18} color="var(--primary)" /> {dict.adminBankRates}
+            </h2>
+            <button type="button" className="btn btn-primary btn-sm" onClick={openNewBank}>
+              <Plus size={14} /> {dict.adminBankAddBtn}
+            </button>
+          </div>
+
+          <div className="card" style={{ padding: '1rem', overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 780 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border)' }}>
+                  <th style={{ padding: '0.6rem' }}>{dict.adminBankCode}</th>
+                  <th style={{ padding: '0.6rem' }}>{dict.bankPromo3yLabel}</th>
+                  <th style={{ padding: '0.6rem' }}>{dict.bankEffectiveLabel}</th>
+                  <th style={{ padding: '0.6rem' }}>{dict.bankMrrLabel}</th>
+                  <th style={{ padding: '0.6rem' }}>{dict.bankMaxLtvLabel} / {dict.bankMaxTermLabel}</th>
+                  <th style={{ padding: '0.6rem' }}>{dict.adminBankActive}</th>
+                  <th style={{ padding: '0.6rem' }} />
+                </tr>
+              </thead>
+              <tbody>
+                {bankRates.map((b) => (
+                  <tr key={b.id} style={{ borderBottom: '1px solid var(--border)' }}>
+                    <td style={{ padding: '0.6rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+                        <span style={{ width: 12, height: 12, borderRadius: '50%', backgroundColor: b.brand_color, display: 'inline-block' }} />
+                        <span>{b.code}</span>
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        {b.name_th} · {b.name_en}
+                      </div>
+                    </td>
+                    <td style={{ padding: '0.6rem', fontWeight: 700, color: 'var(--accent)' }}>{b.promo_rate_3y.toFixed(2)}%</td>
+                    <td style={{ padding: '0.6rem' }}>{b.effective_rate.toFixed(2)}%</td>
+                    <td style={{ padding: '0.6rem' }}>{b.mrr_rate.toFixed(3)}%</td>
+                    <td style={{ padding: '0.6rem' }}>{b.max_ltv_percent}% / {b.max_term_years} {dict.bankYearsSuffix}</td>
+                    <td style={{ padding: '0.6rem' }}>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${b.is_active ? 'btn-primary' : 'btn-secondary'}`}
+                        onClick={() => void toggleBankActive(b)}
+                      >
+                        {b.is_active ? dict.adminBankActive : dict.adminBankHidden}
+                      </button>
+                    </td>
+                    <td style={{ padding: '0.6rem', display: 'flex', gap: '0.4rem' }}>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEditBank(b)}>
+                        <Pencil size={13} />
+                      </button>
+                      <button type="button" className="btn btn-danger btn-sm" onClick={() => void deleteBankRate(b.id)}>
+                        <Trash2 size={13} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {bankFormOpen ? (
+            <div className="modal-backdrop" onClick={() => setBankFormOpen(false)}>
+              <form
+                className="modal-card"
+                style={{ maxWidth: 620, display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
+                onClick={(e) => e.stopPropagation()}
+                onSubmit={saveBankRate}
+              >
+                <h3 style={{ margin: 0 }}>{editingBankId ? dict.editListing : dict.adminBankAddBtn}</h3>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.65rem' }}>
+                  <label className="field">
+                    <span className="field-label">{dict.adminBankCode}</span>
+                    <input className="input" required value={bankForm.code} onChange={(e) => setBankForm({ ...bankForm, code: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{dict.adminBankColor}</span>
+                    <input className="input" required pattern="^#[0-9A-Fa-f]{6}$" value={bankForm.brand_color} onChange={(e) => setBankForm({ ...bankForm, brand_color: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{dict.adminBankNameTh}</span>
+                    <input className="input" required value={bankForm.name_th} onChange={(e) => setBankForm({ ...bankForm, name_th: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{dict.adminBankNameEn}</span>
+                    <input className="input" required value={bankForm.name_en} onChange={(e) => setBankForm({ ...bankForm, name_en: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{dict.bankPromo3yLabel} (%)</span>
+                    <input className="input" type="number" step="0.01" min="0" max="25" required value={bankForm.promo_rate_3y} onChange={(e) => setBankForm({ ...bankForm, promo_rate_3y: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{dict.bankEffectiveLabel} (%)</span>
+                    <input className="input" type="number" step="0.01" min="0" max="25" required value={bankForm.effective_rate} onChange={(e) => setBankForm({ ...bankForm, effective_rate: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{dict.bankMrrLabel} (%)</span>
+                    <input className="input" type="number" step="0.005" min="0" max="25" required value={bankForm.mrr_rate} onChange={(e) => setBankForm({ ...bankForm, mrr_rate: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{dict.bankMaxLtvLabel} (%)</span>
+                    <input className="input" type="number" min="10" max="110" required value={bankForm.max_ltv_percent} onChange={(e) => setBankForm({ ...bankForm, max_ltv_percent: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{dict.bankMaxTermLabel} ({dict.bankYearsSuffix})</span>
+                    <input className="input" type="number" min="1" max="45" required value={bankForm.max_term_years} onChange={(e) => setBankForm({ ...bankForm, max_term_years: e.target.value })} />
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{dict.adminBankOrder}</span>
+                    <input className="input" type="number" min="0" max="999" required value={bankForm.sort_order} onChange={(e) => setBankForm({ ...bankForm, sort_order: e.target.value })} />
+                  </label>
+                </div>
+                <label className="field">
+                  <span className="field-label">{dict.adminBankNoteTh}</span>
+                  <input className="input" value={bankForm.note_th} onChange={(e) => setBankForm({ ...bankForm, note_th: e.target.value })} />
+                </label>
+                <label className="field">
+                  <span className="field-label">{dict.adminBankNoteEn}</span>
+                  <input className="input" value={bankForm.note_en} onChange={(e) => setBankForm({ ...bankForm, note_en: e.target.value })} />
+                </label>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <input type="checkbox" checked={bankForm.is_active} onChange={(e) => setBankForm({ ...bankForm, is_active: e.target.checked })} />
+                  <span>{dict.adminBankActive}</span>
+                </label>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setBankFormOpen(false)}>
+                    {dict.cancel}
+                  </button>
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    {dict.saveChanges}
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

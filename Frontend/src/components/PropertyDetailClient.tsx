@@ -29,7 +29,13 @@ import {
   TrendingDown,
   Users,
 } from 'lucide-react';
-import type { MarketStatsResponse, Property } from '@/lib/types';
+import type {
+  ApiResponse,
+  BankInterestRate,
+  MarketStatsResponse,
+  Property,
+  SocialShareChannel,
+} from '@/lib/types';
 import { useApp } from './AppShell';
 import { formatPrice, formatRatePill } from '@/lib/currency';
 import {
@@ -40,10 +46,12 @@ import {
   getStatusMeta,
   resolveImageUrl,
 } from '@/lib/property-helpers';
+import { buildPropertyShareCaption } from '@/lib/social-share';
 import { apiProxy } from '@/lib/api-client';
 import { ContactOwnerForm } from './ContactOwnerForm';
 import { LoanCalculator } from './LoanCalculator';
 import { MarketBenchmarkCard } from './MarketBenchmarkCard';
+import { SocialShareModal } from './SocialShareModal';
 import { VirtualTourViewer } from './VirtualTourViewer';
 import styles from './PropertyDetail.module.css';
 
@@ -52,9 +60,11 @@ const LeafletMap = dynamic(() => import('./LeafletMap'), { ssr: false });
 export function PropertyDetailClient({
   property,
   initialMarketStats = null,
+  initialBankRates = [],
 }: {
   property: Property;
   initialMarketStats?: MarketStatsResponse | null;
+  initialBankRates?: BankInterestRate[];
 }) {
   const router = useRouter();
   const {
@@ -78,6 +88,7 @@ export function PropertyDetailClient({
   const [reporting, setReporting] = useState(false);
   const [startingChat, setStartingChat] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [shareCount, setShareCount] = useState(property.share_count ?? 0);
 
   const handleStartChat = async () => {
     if (!user) {
@@ -141,14 +152,23 @@ export function PropertyDetailClient({
     }
   };
 
-  const handleShare = async () => {
-    const url = window.location.href;
-    if (navigator.share) {
-      await navigator.share({ title: property.name, url }).catch(() => undefined);
-      return;
+  const handleRecordShare = async (channel: SocialShareChannel) => {
+    try {
+      const res = await apiProxy<ApiResponse<{ share_count: number }>>(
+        `properties/${property.id}/share`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ channel }),
+        }
+      );
+      if (typeof res?.data?.share_count === 'number') {
+        setShareCount(res.data.share_count);
+      } else {
+        setShareCount((prev) => prev + 1);
+      }
+    } catch {
+      // Share analytics are best-effort; never block user sharing
     }
-    await navigator.clipboard?.writeText(url).catch(() => undefined);
-    toast(dict.copiedLink, 'success');
   };
 
   const handleReportSubmit = async (e: React.FormEvent) => {
@@ -212,6 +232,9 @@ export function PropertyDetailClient({
           ) : null}
           <span className={styles.views}>
             <Eye size={14} /> {property.view_count} {dict.views}
+          </span>
+          <span className={styles.views} data-testid="property-share-count">
+            <Share2 size={13} /> {shareCount} {dict.sharesCountLabel}
           </span>
         </div>
         <div className={styles.topActions}>
@@ -433,7 +456,9 @@ export function PropertyDetailClient({
             initialStats={initialMarketStats}
           />
 
-          {intent === 'sale' ? <LoanCalculator defaultPrice={property.price} /> : null}
+          {intent === 'sale' ? (
+            <LoanCalculator defaultPrice={property.price} initialBankRates={initialBankRates} />
+          ) : null}
         </div>
 
         <aside className={styles.sideCol}>
@@ -473,24 +498,28 @@ export function PropertyDetailClient({
       </div>
 
       {shareOpen ? (
-        <div className="modal-backdrop" onClick={() => setShareOpen(false)}>
-          <div className="modal-card" style={{ maxWidth: 640, display: 'flex', flexDirection: 'column', gap: '0.85rem' }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: 0 }}>{dict.shareOgCard}</h3>
-            <img
-              src={`/properties/${encodeURIComponent(property.slug)}/opengraph-image`}
-              alt={`${property.name} share card`}
-              style={{ width: '100%', borderRadius: 12, border: '1px solid var(--border)' }}
-            />
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShareOpen(false)}>
-                {dict.cancel}
-              </button>
-              <button type="button" className="btn btn-primary btn-sm" onClick={() => void handleShare()}>
-                <Share2 size={14} /> {dict.copyShareLink}
-              </button>
-            </div>
-          </div>
-        </div>
+        <SocialShareModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          title={dict.shareSocialTitle}
+          shareTitle={property.name}
+          shareUrl={
+            typeof window !== 'undefined'
+              ? window.location.href
+              : `/properties/${encodeURIComponent(property.slug)}`
+          }
+          ogImageUrl={`/properties/${encodeURIComponent(property.slug)}/opengraph-image`}
+          downloadFilename={`bf-property-${property.slug}.png`}
+          {...buildPropertyShareCaption(property, {
+            formattedPrice: `${formatPrice(property.price, currency, locale, exchangeRates.rates)}${rentSuffix}`,
+            url:
+              typeof window !== 'undefined'
+                ? window.location.href
+                : `https://bf-property.local/properties/${encodeURIComponent(property.slug)}`,
+            locale,
+          })}
+          onChannelAction={(channel) => void handleRecordShare(channel)}
+        />
       ) : null}
 
       {reportOpen ? (

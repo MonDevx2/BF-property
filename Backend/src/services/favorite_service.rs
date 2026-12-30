@@ -44,6 +44,7 @@ pub async fn list_favorites(
                p.address, p.landmark, p.sub_district, p.district, p.province, p.zip_code,
                p.furniture, p.central_services, p.nearby_places, p.first_image, p.outside_images,
                p.inside_images, p.contact_email, u.display_name AS owner_name, p.view_count,
+               p.share_count,
                TRUE AS is_favorite, p.created_at, p.updated_at
         FROM favorites f
         JOIN properties p ON p.id = f.property_id

@@ -306,3 +306,90 @@ pub async fn update_chat_report(
     .await?;
     Ok(Json(ApiResponse::new(item)))
 }
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/admin/bank-rates",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    responses((status = 200, description = "All bank interest rates (including inactive)", body = ApiResponse<Vec<crate::models::market::BankInterestRate>>))
+)]
+pub async fn list_bank_rates(
+    State(state): State<AppState>,
+    _admin: AdminUser,
+) -> AppResult<Json<ApiResponse<Vec<crate::models::market::BankInterestRate>>>> {
+    let items = crate::services::market_service::list_bank_rates(&state.pool, true).await?;
+    Ok(Json(ApiResponse::new(items)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/bank-rates",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    request_body = crate::dto::admin::UpsertBankRateRequest,
+    responses((status = 201, description = "Bank rate created", body = ApiResponse<crate::models::market::BankInterestRate>))
+)]
+pub async fn create_bank_rate(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    Json(req): Json<crate::dto::admin::UpsertBankRateRequest>,
+) -> AppResult<(
+    axum::http::StatusCode,
+    Json<ApiResponse<crate::models::market::BankInterestRate>>,
+)> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let item = crate::services::market_service::create_bank_rate(
+        &state.pool,
+        admin.id,
+        &admin.email,
+        req,
+    )
+    .await?;
+    Ok((axum::http::StatusCode::CREATED, Json(ApiResponse::new(item))))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/admin/bank-rates/{id}",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Bank rate UUID")),
+    request_body = crate::dto::admin::UpsertBankRateRequest,
+    responses((status = 200, description = "Bank rate updated", body = ApiResponse<crate::models::market::BankInterestRate>))
+)]
+pub async fn update_bank_rate(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<crate::dto::admin::UpsertBankRateRequest>,
+) -> AppResult<Json<ApiResponse<crate::models::market::BankInterestRate>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let item = crate::services::market_service::update_bank_rate(
+        &state.pool,
+        admin.id,
+        &admin.email,
+        id,
+        req,
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(item)))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/admin/bank-rates/{id}",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Bank rate UUID")),
+    responses((status = 204, description = "Bank rate deleted"))
+)]
+pub async fn delete_bank_rate(
+    State(state): State<AppState>,
+    AdminUser(admin): AdminUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<axum::http::StatusCode> {
+    crate::services::market_service::delete_bank_rate(&state.pool, admin.id, &admin.email, id)
+        .await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
