@@ -9,6 +9,7 @@ import {
   Bookmark,
   Briefcase,
   Building2,
+  Calculator,
   GitCompareArrows,
   Heart,
   Home,
@@ -565,61 +566,210 @@ export function AppShell({
               type="button"
               className={styles.mobileMenuBtn}
               aria-label="Toggle menu"
+              aria-expanded={mobileOpen}
               onClick={() => setMobileOpen((v) => !v)}
             >
               {mobileOpen ? <X size={20} /> : <Menu size={20} />}
+              {!mobileOpen && unreadChats + unreadNotifications > 0 ? (
+                <span className={styles.mobileMenuDot} aria-hidden="true" />
+              ) : null}
             </button>
           </div>
         </div>
 
         {mobileOpen ? (
-          <div className={styles.mobileDrawer}>
-            <div className={styles.mobileFxRow}>
-              <span className={styles.fxText}>{formatRatePill(currency, exchangeRates)}</span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={ratesLoading}
-                onClick={() => void refreshExchangeRates(true)}
-              >
-                <RefreshCw size={13} className={ratesLoading ? styles.spin : ''} />
-                <span>{dict.fxRefresh}</span>
-              </button>
-            </div>
-            <Link href="/" onClick={() => setMobileOpen(false)}>{dict.navHome}</Link>
-            <Link href="/properties" onClick={() => setMobileOpen(false)}>{dict.navProperties}</Link>
-            <Link href="/agents" onClick={() => setMobileOpen(false)}>{dict.navAgents}</Link>
-            <Link href="/tools/financial" onClick={() => setMobileOpen(false)}>{dict.navFinancialTools}</Link>
-            <Link href="/compare" onClick={() => setMobileOpen(false)}>{dict.compareTitle} ({compareItems.length})</Link>
-            <Link href="/listings/new" onClick={() => setMobileOpen(false)}>{dict.navAddListing}</Link>
-            {user ? (
-              <>
-                <Link href="/notifications" onClick={() => setMobileOpen(false)}>
-                  {dict.notificationsTitle} {unreadNotifications > 0 ? `(${unreadNotifications})` : ''}
-                </Link>
-                <Link href="/saved-searches" onClick={() => setMobileOpen(false)}>{dict.savedSearchesTitle}</Link>
-                <Link href="/chat" onClick={() => setMobileOpen(false)}>
-                  {dict.navChat} {unreadChats > 0 ? `(${unreadChats})` : ''}
-                </Link>
-                <Link href="/inquiries" onClick={() => setMobileOpen(false)}>{dict.inquiriesTitle}</Link>
-                <Link href="/crm" onClick={() => setMobileOpen(false)}>{dict.navCrm}</Link>
-                <Link href="/favorites" onClick={() => setMobileOpen(false)}>{dict.navFavorites}</Link>
-                <Link href="/my-properties" onClick={() => setMobileOpen(false)}>{dict.navMyProperties}</Link>
-                <Link href="/profile" onClick={() => setMobileOpen(false)}>{dict.navProfile}</Link>
-                {user.role === 'admin' ? (
-                  <Link href="/admin" onClick={() => setMobileOpen(false)}>{dict.adminPanel}</Link>
-                ) : null}
-                <button type="button" className="btn btn-secondary btn-sm" onClick={handleSignOut}>
-                  {dict.navSignOut}
+          <>
+            <div
+              className={styles.mobileBackdrop}
+              onClick={() => setMobileOpen(false)}
+              aria-hidden="true"
+            />
+            <div className={styles.mobileDrawer} role="dialog" aria-label="Mobile menu">
+              {user ? (
+                <div className={styles.mobileUserCard}>
+                  <Link href="/profile" className={styles.mobileUserInfo} onClick={() => setMobileOpen(false)}>
+                    <span className={styles.mobileAvatar}>
+                      {(user.display_name || user.email || 'U').charAt(0).toUpperCase()}
+                    </span>
+                    <div className={styles.mobileUserMeta}>
+                      <div className={styles.mobileUserName}>{user.display_name}</div>
+                      <div className={styles.mobileUserEmail}>{user.email}</div>
+                    </div>
+                  </Link>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={handleSignOut}>
+                    <LogOut size={14} />
+                    <span>{dict.navSignOut}</span>
+                  </button>
+                </div>
+              ) : (
+                <div className={styles.mobileAuthRow}>
+                  <Link href="/auth/signin" className="btn btn-secondary btn-sm" onClick={() => setMobileOpen(false)}>
+                    {dict.navSignIn}
+                  </Link>
+                  <Link href="/auth/signup" className="btn btn-primary btn-sm" onClick={() => setMobileOpen(false)}>
+                    {dict.navSignUp}
+                  </Link>
+                </div>
+              )}
+
+              <div className={styles.mobileFxRow}>
+                <span className={styles.fxChip} style={{ display: 'inline-flex' }}>
+                  <span className={`${styles.fxDot} ${exchangeRates.is_live ? styles.fxDotLive : ''}`} />
+                  <span className={styles.fxText}>{formatRatePill(currency, exchangeRates)}</span>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={ratesLoading}
+                  onClick={() => void refreshExchangeRates(true)}
+                >
+                  <RefreshCw size={13} className={ratesLoading ? styles.spin : ''} />
+                  <span>{dict.fxRefresh}</span>
                 </button>
-              </>
-            ) : (
-              <>
-                <Link href="/auth/signin" onClick={() => setMobileOpen(false)}>{dict.navSignIn}</Link>
-                <Link href="/auth/signup" onClick={() => setMobileOpen(false)}>{dict.navSignUp}</Link>
-              </>
-            )}
-          </div>
+              </div>
+
+              <div className={styles.mobileDrawerSection}>
+                <div className={styles.mobileSectionLabel}>Explore</div>
+                <div className={styles.mobileNavGrid}>
+                  <Link
+                    href="/"
+                    onClick={() => setMobileOpen(false)}
+                    className={`${styles.mobileTile} ${pathname === '/' ? styles.mobileTileActive : ''}`}
+                  >
+                    <Home size={16} />
+                    <span className={styles.mobileTileLabel}>{dict.navHome}</span>
+                  </Link>
+                  <Link
+                    href="/properties"
+                    onClick={() => setMobileOpen(false)}
+                    className={`${styles.mobileTile} ${isActive('/properties') ? styles.mobileTileActive : ''}`}
+                  >
+                    <Search size={16} />
+                    <span className={styles.mobileTileLabel}>{dict.navProperties}</span>
+                  </Link>
+                  <Link
+                    href="/agents"
+                    onClick={() => setMobileOpen(false)}
+                    className={`${styles.mobileTile} ${isActive('/agents') ? styles.mobileTileActive : ''}`}
+                  >
+                    <Users size={16} />
+                    <span className={styles.mobileTileLabel}>{dict.navAgents}</span>
+                  </Link>
+                  <Link
+                    href="/tools/financial"
+                    onClick={() => setMobileOpen(false)}
+                    className={`${styles.mobileTile} ${isActive('/tools/financial') ? styles.mobileTileActive : ''}`}
+                  >
+                    <Calculator size={16} />
+                    <span className={styles.mobileTileLabel}>{dict.navFinancialTools}</span>
+                  </Link>
+                  <Link
+                    href="/compare"
+                    onClick={() => setMobileOpen(false)}
+                    className={`${styles.mobileTile} ${isActive('/compare') ? styles.mobileTileActive : ''}`}
+                  >
+                    <GitCompareArrows size={16} />
+                    <span className={styles.mobileTileLabel}>{dict.compareTitle}</span>
+                    {compareItems.length > 0 ? (
+                      <span className={styles.mobileTileBadge} style={{ background: 'var(--primary)' }}>
+                        {compareItems.length}
+                      </span>
+                    ) : null}
+                  </Link>
+                  <Link
+                    href="/listings/new"
+                    onClick={() => setMobileOpen(false)}
+                    className={`${styles.mobileTile} ${styles.mobileTileAccent}`}
+                  >
+                    <PlusCircle size={16} />
+                    <span className={styles.mobileTileLabel}>{dict.navAddListing}</span>
+                  </Link>
+                </div>
+              </div>
+
+              {user ? (
+                <div className={styles.mobileDrawerSection}>
+                  <div className={styles.mobileSectionLabel}>Workspace</div>
+                  <div className={styles.mobileNavGrid}>
+                    <Link
+                      href="/chat"
+                      onClick={() => setMobileOpen(false)}
+                      className={`${styles.mobileTile} ${isActive('/chat') ? styles.mobileTileActive : ''}`}
+                    >
+                      <MessageCircle size={16} />
+                      <span className={styles.mobileTileLabel}>{dict.navChat}</span>
+                      {unreadChats > 0 ? (
+                        <span className={styles.mobileTileBadge}>{unreadChats > 9 ? '9+' : unreadChats}</span>
+                      ) : null}
+                    </Link>
+                    <Link
+                      href="/notifications"
+                      onClick={() => setMobileOpen(false)}
+                      className={`${styles.mobileTile} ${isActive('/notifications') ? styles.mobileTileActive : ''}`}
+                    >
+                      <Bell size={16} />
+                      <span className={styles.mobileTileLabel}>{dict.notificationsTitle}</span>
+                      {unreadNotifications > 0 ? (
+                        <span className={styles.mobileTileBadge}>
+                          {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                        </span>
+                      ) : null}
+                    </Link>
+                    <Link
+                      href="/crm"
+                      onClick={() => setMobileOpen(false)}
+                      className={`${styles.mobileTile} ${isActive('/crm') ? styles.mobileTileActive : ''}`}
+                    >
+                      <Briefcase size={16} />
+                      <span className={styles.mobileTileLabel}>{dict.navCrm}</span>
+                    </Link>
+                    <Link
+                      href="/my-properties"
+                      onClick={() => setMobileOpen(false)}
+                      className={`${styles.mobileTile} ${isActive('/my-properties') ? styles.mobileTileActive : ''}`}
+                    >
+                      <Building2 size={16} />
+                      <span className={styles.mobileTileLabel}>{dict.navMyProperties}</span>
+                    </Link>
+                    <Link
+                      href="/favorites"
+                      onClick={() => setMobileOpen(false)}
+                      className={`${styles.mobileTile} ${isActive('/favorites') ? styles.mobileTileActive : ''}`}
+                    >
+                      <Heart size={16} />
+                      <span className={styles.mobileTileLabel}>{dict.navFavorites}</span>
+                    </Link>
+                    <Link
+                      href="/inquiries"
+                      onClick={() => setMobileOpen(false)}
+                      className={`${styles.mobileTile} ${isActive('/inquiries') ? styles.mobileTileActive : ''}`}
+                    >
+                      <MessageSquare size={16} />
+                      <span className={styles.mobileTileLabel}>{dict.inquiriesTitle}</span>
+                    </Link>
+                    <Link
+                      href="/saved-searches"
+                      onClick={() => setMobileOpen(false)}
+                      className={`${styles.mobileTile} ${isActive('/saved-searches') ? styles.mobileTileActive : ''}`}
+                    >
+                      <Bookmark size={16} />
+                      <span className={styles.mobileTileLabel}>{dict.savedSearchesTitle}</span>
+                    </Link>
+                    {user.role === 'admin' ? (
+                      <Link
+                        href="/admin"
+                        onClick={() => setMobileOpen(false)}
+                        className={`${styles.mobileTile} ${isActive('/admin') ? styles.mobileTileActive : ''}`}
+                      >
+                        <ShieldCheck size={16} />
+                        <span className={styles.mobileTileLabel}>{dict.adminPanel}</span>
+                      </Link>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </>
         ) : null}
       </header>
 
@@ -764,6 +914,50 @@ export function AppShell({
           </div>
         </div>
       ) : null}
+
+      <nav className={styles.mobileBottomNav} aria-label="Mobile bottom navigation" data-testid="mobile-bottom-nav">
+        <Link
+          href="/"
+          className={`${styles.bottomTab} ${pathname === '/' ? styles.bottomTabActive : ''}`}
+        >
+          <Home size={20} />
+          <span className={styles.bottomTabLabel}>{dict.navHome}</span>
+        </Link>
+        <Link
+          href="/properties"
+          className={`${styles.bottomTab} ${isActive('/properties') ? styles.bottomTabActive : ''}`}
+        >
+          <Search size={20} />
+          <span className={styles.bottomTabLabel}>{dict.navProperties}</span>
+        </Link>
+        <Link
+          href="/listings/new"
+          className={styles.bottomTabCenter}
+          aria-label={dict.navAddListing}
+        >
+          <span className={styles.bottomTabCenterIcon}>
+            <PlusCircle size={20} />
+          </span>
+          <span className={styles.bottomTabLabel}>{dict.navAddListing}</span>
+        </Link>
+        <Link
+          href={user ? '/chat' : '/auth/signin'}
+          className={`${styles.bottomTab} ${isActive('/chat') ? styles.bottomTabActive : ''}`}
+        >
+          <MessageCircle size={20} />
+          {unreadChats > 0 ? (
+            <span className={styles.bottomTabBadge}>{unreadChats > 9 ? '9+' : unreadChats}</span>
+          ) : null}
+          <span className={styles.bottomTabLabel}>{dict.navChat}</span>
+        </Link>
+        <Link
+          href={user ? '/profile' : '/auth/signin'}
+          className={`${styles.bottomTab} ${isActive('/profile') || isActive('/auth/signin') ? styles.bottomTabActive : ''}`}
+        >
+          <User size={20} />
+          <span className={styles.bottomTabLabel}>{user ? dict.navProfile : dict.navSignIn}</span>
+        </Link>
+      </nav>
 
       <div className={styles.toastStack} aria-live="polite">
         {toasts.map((t) => (
