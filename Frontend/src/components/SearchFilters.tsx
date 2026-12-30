@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BookmarkPlus, RotateCcw, Search, SlidersHorizontal, X } from 'lucide-react';
-import type { SearchFiltersState } from '@/lib/types';
+import type { SearchFiltersState, TransitStation } from '@/lib/types';
 import { useApp } from './AppShell';
 import { THAI_PROVINCES } from '@/lib/provinces';
 import { buildSearchQuery } from '@/lib/property-helpers';
@@ -12,6 +12,7 @@ import styles from './SearchFilters.module.css';
 
 interface SearchFiltersProps {
   initialFilters: SearchFiltersState;
+  transitStations?: TransitStation[];
   onSubmitOverride?: (filters: SearchFiltersState) => void;
 }
 
@@ -26,11 +27,12 @@ const ADVANCED_KEYS: Array<keyof SearchFiltersState> = [
   'parking_spaces',
   'has_furniture',
   'verified_only',
+  'transit_station',
 ];
 
-export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFiltersProps) {
+export function SearchFilters({ initialFilters, transitStations = [], onSubmitOverride }: SearchFiltersProps) {
   const router = useRouter();
-  const { user, dict, toast } = useApp();
+  const { user, dict, locale, toast } = useApp();
   const [form, setForm] = useState<SearchFiltersState>({
     q: initialFilters.q ?? '',
     property_type: initialFilters.property_type ?? '',
@@ -50,6 +52,10 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
     max_lat: initialFilters.max_lat ?? '',
     min_lng: initialFilters.min_lng ?? '',
     max_lng: initialFilters.max_lng ?? '',
+    transit_station: initialFilters.transit_station ?? '',
+    center_lat: initialFilters.center_lat ?? '',
+    center_lng: initialFilters.center_lng ?? '',
+    radius_km: initialFilters.radius_km ?? '1.5',
     view: initialFilters.view ?? '',
     sort: initialFilters.sort ?? 'newest',
   });
@@ -106,6 +112,10 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
       max_lat: '',
       min_lng: '',
       max_lng: '',
+      transit_station: '',
+      center_lat: '',
+      center_lng: '',
+      radius_km: '1.5',
       view: form.view,
       sort: 'newest',
     };
@@ -160,6 +170,14 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
   if (form.verified_only === 'true') activeChips.push({ key: 'verified_only', label: dict.verifiedBadge });
   if (form.q) activeChips.push({ key: 'q', label: `"${form.q}"` });
   if (form.province) activeChips.push({ key: 'province', label: form.province });
+  if (form.transit_station) {
+    const st = transitStations.find((s) => s.code === form.transit_station);
+    const label = st ? `${locale === 'th' ? st.name_th : st.name_en} (${form.radius_km || '1.5'} km)` : form.transit_station;
+    activeChips.push({ key: 'transit_station', label });
+  }
+  if (form.center_lat && form.center_lng) {
+    activeChips.push({ key: 'center_lat', label: `Radius ${form.radius_km || '3'} km` });
+  }
   if (form.min_price) activeChips.push({ key: 'min_price', label: `≥ ฿${Number(form.min_price).toLocaleString()}` });
   if (form.max_price) activeChips.push({ key: 'max_price', label: `≤ ฿${Number(form.max_price).toLocaleString()}` });
   if (form.bedrooms) activeChips.push({ key: 'bedrooms', label: `${dict.bedrooms}: ${form.bedrooms}+` });
@@ -341,6 +359,49 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
                 {[1, 2, 3, 4].map((n) => <option key={n} value={String(n)}>{n}+</option>)}
               </select>
             </label>
+            {transitStations.length > 0 ? (
+              <>
+                <label className="field">
+                  <span className="field-label">{dict.transitStationLabel}</span>
+                  <select
+                    aria-label={dict.transitStationLabel}
+                    className="select"
+                    value={form.transit_station ?? ''}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        transit_station: e.target.value,
+                        center_lat: '',
+                        center_lng: '',
+                      }))
+                    }
+                  >
+                    <option value="">{dict.transitAllStations}</option>
+                    {transitStations.map((st) => (
+                      <option key={st.code} value={st.code}>
+                        {locale === 'th' ? `${st.name_th} (${st.line_name})` : `${st.name_en} (${st.line_name})`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span className="field-label">{dict.transitRadiusLabel}</span>
+                  <select
+                    aria-label={dict.transitRadiusLabel}
+                    className="select"
+                    value={form.radius_km ?? '1.5'}
+                    onChange={(e) => update('radius_km', e.target.value)}
+                  >
+                    <option value="0.5">0.5 km</option>
+                    <option value="1">1 km</option>
+                    <option value="1.5">1.5 km</option>
+                    <option value="3">3 km</option>
+                    <option value="5">5 km</option>
+                    <option value="10">10 km</option>
+                  </select>
+                </label>
+              </>
+            ) : null}
           </div>
 
           <div className={styles.footer} style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
@@ -375,6 +436,14 @@ export function SearchFilters({ initialFilters, onSubmitOverride }: SearchFilter
               onClick={() => {
                 if (chip.key === 'min_lat') {
                   const next = { ...form, min_lat: '', max_lat: '', min_lng: '', max_lng: '' };
+                  setForm(next);
+                  submitState(next);
+                } else if (chip.key === 'transit_station') {
+                  const next = { ...form, transit_station: '', radius_km: '' };
+                  setForm(next);
+                  submitState(next);
+                } else if (chip.key === 'center_lat') {
+                  const next = { ...form, center_lat: '', center_lng: '', radius_km: '' };
                   setForm(next);
                   submitState(next);
                 } else {

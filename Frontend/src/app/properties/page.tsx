@@ -1,4 +1,4 @@
-import { fetchProperties, getPreferences } from '@/lib/api-server';
+import { fetchProperties, fetchTransitStations, getPreferences } from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
 import type { SearchFiltersState } from '@/lib/types';
 import { SearchFilters } from '@/components/SearchFilters';
@@ -13,9 +13,10 @@ export default async function PropertiesPage({
   searchParams: Promise<SearchFiltersState>;
 }) {
   const filters = await searchParams;
-  const [{ locale }, results] = await Promise.all([
+  const [{ locale }, results, transitStations] = await Promise.all([
     getPreferences(),
     fetchProperties(filters),
+    fetchTransitStations(),
   ]);
   const dict = getDictionary(locale);
   const initialView =
@@ -30,12 +31,13 @@ export default async function PropertiesPage({
         </p>
       </div>
 
-      <SearchFilters initialFilters={filters} />
+      <SearchFilters initialFilters={filters} transitStations={transitStations} />
 
       <PropertiesExplorerClient
         properties={results.data}
         filters={filters}
         initialView={initialView}
+        transitStations={transitStations}
       />
 
       <Pagination

@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft, BadgeCheck, Building2, Eye, ShieldCheck, Sparkles, TrendingUp } from 'lucide-react';
-import { fetchAgentProfile, getPreferences } from '@/lib/api-server';
+import { ArrowLeft, BadgeCheck, Building2, Eye, ShieldCheck, Sparkles, Star, TrendingUp } from 'lucide-react';
+import { fetchAgentProfile, fetchAgentReviews, getPreferences } from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
 import { resolveImageUrl } from '@/lib/property-helpers';
 import { PropertyCard } from '@/components/PropertyCard';
 import { AgentShareButton } from '@/components/AgentShareButton';
+import { AgentReviewsSection } from '@/components/AgentReviewsSection';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +48,11 @@ export default async function AgentProfilePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [profile, prefs] = await Promise.all([fetchAgentProfile(id), getPreferences()]);
+  const [profile, reviews, prefs] = await Promise.all([
+    fetchAgentProfile(id),
+    fetchAgentReviews(id),
+    getPreferences(),
+  ]);
   if (!profile) notFound();
 
   const dict = getDictionary(prefs.locale);
@@ -89,6 +94,15 @@ export default async function AgentProfilePage({
                 style={{ background: '#059669', color: '#fff', display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
                 <BadgeCheck size={13} /> {dict.verifiedAgent}
+              </span>
+            ) : null}
+            {(agent.review_count ?? 0) > 0 ? (
+              <span
+                className="badge"
+                style={{ background: '#fef3c7', color: '#92400e', display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 700 }}
+              >
+                <Star size={12} fill="#f59e0b" color="#f59e0b" />
+                {(agent.avg_rating ?? 0).toFixed(1)} ({agent.review_count})
               </span>
             ) : null}
           </div>
@@ -145,6 +159,8 @@ export default async function AgentProfilePage({
           ))}
         </div>
       </section>
+
+      {reviews ? <AgentReviewsSection agentId={id} initialData={reviews} /> : null}
     </div>
   );
 }

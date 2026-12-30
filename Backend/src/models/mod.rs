@@ -5,4 +5,5 @@ pub mod market;
 pub mod property;
 pub mod reference;
 pub mod report;
+pub mod transit;
 pub mod user;

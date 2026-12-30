@@ -351,3 +351,33 @@ npm run build
 - **Backend**: `cargo clippy --all-targets -- -D warnings` **0 errors, 0 warnings** · `cargo test` (`bfproperty_test`) **41/41 passed** (รวม `v2_4_features`) · `cargo build` **clean**
 - **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **35/35 passed** (6 files) · `next build` **34 routes clean** (รวม `/agents/[id]/opengraph-image`)
 - **Live Verification**: `test_live_v2_4.py` **23/23 passed** (รวม Agent OG PNG `200 image/png` 118,293 B) · `test_live_chat_ws.py` **20/20 passed** · `run_live_pentest.py` **36/36 passed**
+
+
+---
+
+## v2.5 Technical Architecture Additions
+
+### 1. Database Migration `20260105000007_v2_5_reviews_price_history_crm.sql`
+- **`agent_reviews`**: Verified-interaction-only ratings (`1..5`), `UNIQUE (agent_id, reviewer_id)`, `updated_at` trigger.
+- **`property_price_history`**: Automatic price log (`price`, `note`, `recorded_at`) written on property create and whenever `price` changes (skips duplicate unchanged price), plus idempotent backfill for existing listings.
+- **`agent_leads`**: Owner-scoped CRM pipeline rows (`stage` CHECK constraint: `new`, `contacted`, `viewing`, `negotiating`, `closed`, `lost`), `budget`, `notes`, `next_follow_up`, `updated_at` trigger.
+- **Total schema**: 7 migrations (`000001`–`000007`), **17 tables**.
+
+### 2. Transit Reference & Haversine Radius Filtering
+- `Backend/src/models/transit.rs` defines **43 curated Bangkok rail stations** across BTS Sukhumvit/Silom, MRT Blue/Purple/Yellow/Pink, ARL, and SRT Red lines, exposed via `GET /api/v1/reference/transit-stations`.
+- `push_public_filters` supports `transit_station`, `center_lat`, `center_lng`, and `radius_km` using bounding-box pre-filtering + exact Haversine distance (`km`).
+- Web `PropertyMapExplorer.tsx` implements pure-TS zoom-aware grid marker clustering, `L.circle` radius overlay, transit station pins (zoom ≥ 11), and strictly DOM-safe popups (no HTML string interpolation).
+
+### 3. Verified Reviews, Auto Price History, Brochure QR & Agent CRM
+- **Reviews**: `GET/POST /api/v1/agents/{id}/reviews` verifies prior interaction in `chat_rooms` OR `contact_inquiries` (self-review → `400`, non-interacting stranger → `403`, verified upsert → `201`). Correlated subqueries populate `avg_rating` and `review_count` on `GET /api/v1/agents/{id}`.
+- **Price History & Similar Properties**: `GET /api/v1/properties/{id_or_slug}/price-history` and `GET /api/v1/properties/{id_or_slug}/similar` (same `listing_intent`, excludes self).
+- **QR Code Encoder**: Zero-dependency pure-TS ISO/IEC 18004 Byte-mode ECC-L Versions 1–10 Mask 0 encoder in `Frontend/src/lib/qr-svg.ts` (exact format info `0x77c4` LSB/MSB placement) powering printable A4 fact sheets at `/properties/[slug]/brochure`.
+- **CRM & `.ics` Export**: Strict owner-scoped `GET/POST /api/v1/crm/leads`, `PATCH/DELETE /api/v1/crm/leads/{id}` (IDOR → `404`), `GET /api/v1/crm/calendar`, and `GET /api/v1/crm/calendar.ics` (RFC 5545 `build_ics_calendar` with CRLF stripping & escaping, `text/calendar`).
+- **BFF Proxy**: Added `'crm'` to `ALLOWED_PROXY_PREFIXES` (`src/lib/bff-helpers.ts`) and forwarded `content-disposition` header in `src/app/api/proxy/[...path]/route.ts`.
+- **Financial Suite**: `Frontend/src/lib/financial.ts` implements `calculateAffordability`, `calculateLandTransferFees` (Gov Stimulus `0.01%` cap ≤ 7,000,000 THB, SBT `3.3%` vs Stamp Duty `0.5%`, 50/50 split), and `calculateRentalYield`, rendered on `/tools/financial` and inside `LoanCalculator.tsx`.
+- **OpenAPI Spec**: Version **`2.5.0`** (`Backend/src/openapi.rs`).
+
+### 4. Verified Test & Build Totals (v2.5)
+- **Backend**: `cargo clippy --all-targets -- -D warnings` (0 errors/warnings), `cargo test` **45/45 passed** (33 unit + 3 `api_integration` + 1 `chat_realtime` + 4 `security_pentest` + 1 `v2_3` + 1 `v2_4` + 2 `v2_5`).
+- **Frontend**: `npm audit --audit-level=moderate` (0 vulnerabilities), `tsc --noEmit` (0 errors), Vitest **40/40 passed** (6 files), Next.js build **37 routes clean**.
+- **Live Verification**: **44/44 v2.5 + 23/23 v2.4 + 20/20 WS/v2.3 + 36/36 HTTP pentest checks passed**.

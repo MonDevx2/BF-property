@@ -435,3 +435,25 @@ textarea {
     padding: 2.5rem 0;
   }
 }
+
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  .main-shell {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .brochure-sheet {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    max-width: 100% !important;
+    padding: 8mm !important;
+  }
+  @page {
+    size: A4 portrait;
+    margin: 8mm;
+  }
+}

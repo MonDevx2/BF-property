@@ -4,6 +4,7 @@ import { fetchRecommended, getPreferences } from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
 import { HeroSearch } from '@/components/HeroSearch';
 import { PropertyCard } from '@/components/PropertyCard';
+import { RecentlyViewedShelf } from '@/components/RecentlyViewedShelf';
 import styles from './page.module.css';
 
 export const dynamic = 'force-dynamic';
@@ -64,6 +65,8 @@ export default async function HomePage() {
           )}
         </div>
       </section>
+
+      <RecentlyViewedShelf />
 
       <section className="section" style={{ background: 'var(--surface-alt)' }}>
         <div className="container">
@@ -140,11 +143,11 @@ export default async function HomePage() {
               <h3>{dict.why2Title}</h3>
               <p>{dict.why2Desc}</p>
             </div>
-            <div className={`card ${styles.stepCard}`}>
+            <Link href="/tools/financial" className={`card ${styles.stepCard}`} style={{ textDecoration: 'none', color: 'inherit' }}>
               <span className={styles.stepNum}><Calculator size={18} /></span>
               <h3>{dict.why3Title}</h3>
               <p>{dict.why3Desc}</p>
-            </div>
+            </Link>
           </div>
         </div>
       </section>

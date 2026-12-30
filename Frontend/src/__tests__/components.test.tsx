@@ -349,5 +349,32 @@ describe('Next.js components', () => {
     expect(payment.textContent).not.toEqual(kbankPromoPay);
     fireEvent.click(screen.getByRole('button', { name: /Compare All Banks/i }));
     expect(screen.getByText('Lowest Payment')).toBeInTheDocument();
+
+    // v2.5 Financial Suite tabs
+    fireEvent.click(screen.getByTestId('fin-tab-affordability'));
+    expect(screen.getByTestId('fin-panel-affordability')).toBeInTheDocument();
+    expect(screen.getByTestId('affordability-max-price')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('fin-tab-transfer'));
+    expect(screen.getByTestId('fin-panel-transfer')).toBeInTheDocument();
+    expect(screen.getByTestId('transfer-buyer-total')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('fin-tab-yield'));
+    expect(screen.getByTestId('fin-panel-yield')).toBeInTheDocument();
+    expect(screen.getByTestId('yield-net-pct')).toBeInTheDocument();
+  });
+
+  it('renders PriceHistoryChart with delta badge and timeline entries', async () => {
+    const { PriceHistoryChart } = await import('@/components/PriceHistoryChart');
+    renderWithShell(
+      <PriceHistoryChart
+        points={[
+          { id: 'h1', property_id: 'p1', price: 10_000_000, note: 'Initial', recorded_at: '2026-06-01T00:00:00Z' },
+          { id: 'h2', property_id: 'p1', price: 9_000_000, note: 'Reduced', recorded_at: '2026-12-01T00:00:00Z' },
+        ]}
+      />
+    );
+    expect(screen.getByTestId('price-history-card')).toHaveTextContent('-10%');
+    expect(screen.getByText('Reduced')).toBeInTheDocument();
   });
 });

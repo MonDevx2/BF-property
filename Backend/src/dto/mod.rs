@@ -3,6 +3,7 @@ pub mod alert;
 pub mod auth;
 pub mod chat;
 pub mod common;
+pub mod crm;
 pub mod inquiry;
 pub mod property;
 pub mod report;

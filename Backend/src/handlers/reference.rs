@@ -64,3 +64,15 @@ pub async fn bank_rates(
     let items = crate::services::market_service::list_bank_rates(&state.pool, false).await?;
     Ok(Json(ApiResponse::new(items)))
 }
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/reference/transit-stations",
+    tag = "Reference",
+    responses((status = 200, description = "Curated Bangkok BTS/MRT/ARL/Red/Yellow/Pink/Purple stations", body = ApiResponse<Vec<crate::models::transit::TransitStation>>))
+)]
+pub async fn transit_stations() -> Json<ApiResponse<Vec<crate::models::transit::TransitStation>>> {
+    Json(ApiResponse::new(
+        crate::models::transit::THAI_TRANSIT_STATIONS.to_vec(),
+    ))
+}

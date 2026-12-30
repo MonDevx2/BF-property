@@ -216,3 +216,51 @@ pub async fn record_share(
     let data = property_service::record_share(&state.pool, id, viewer_id, &req.channel).await?;
     Ok(Json(ApiResponse::new(data)))
 }
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/properties/{id_or_slug}/price-history",
+    tag = "Properties",
+    params(("id_or_slug" = String, Path, description = "Property UUID or slug")),
+    responses(
+        (status = 200, description = "Chronological property price history", body = ApiResponse<Vec<crate::models::market::PriceHistoryPoint>>),
+        (status = 404, description = "Property not found")
+    )
+)]
+pub async fn price_history(
+    State(state): State<AppState>,
+    Path(id_or_slug): Path<String>,
+) -> AppResult<Json<ApiResponse<Vec<crate::models::market::PriceHistoryPoint>>>> {
+    let items = property_service::get_price_history(&state.pool, &id_or_slug).await?;
+    Ok(Json(ApiResponse::new(items)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/properties/{id_or_slug}/similar",
+    tag = "Properties",
+    params(
+        ("id_or_slug" = String, Path, description = "Property UUID or slug"),
+        crate::dto::property::SimilarPropertiesQuery
+    ),
+    responses(
+        (status = 200, description = "Similar listings by intent, province, type, and price proximity", body = ApiResponse<Vec<PropertyDto>>),
+        (status = 404, description = "Property not found")
+    )
+)]
+pub async fn similar_properties(
+    State(state): State<AppState>,
+    OptionalAuthUser(viewer): OptionalAuthUser,
+    Path(id_or_slug): Path<String>,
+    Query(query): Query<crate::dto::property::SimilarPropertiesQuery>,
+) -> AppResult<Json<ApiResponse<Vec<PropertyDto>>>> {
+    let viewer_id = viewer.map(|u| u.id);
+    let items = property_service::list_similar(
+        &state.pool,
+        &id_or_slug,
+        viewer_id,
+        query.limit.unwrap_or(4),
+    )
+    .await?;
+    Ok(Json(ApiResponse::new(items)))
+}

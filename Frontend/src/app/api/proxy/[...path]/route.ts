@@ -103,13 +103,18 @@ async function forward(req: NextRequest, context: { params: Promise<{ path: stri
   }
 
   const respBody = r.status === 204 ? null : await r.arrayBuffer();
+  const respHeaders: Record<string, string> = {
+    'content-type': r.headers.get('content-type') || 'application/json',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  };
+  const disposition = r.headers.get('content-disposition');
+  if (disposition) {
+    respHeaders['content-disposition'] = disposition;
+  }
   const res = new NextResponse(respBody, {
     status: r.status,
-    headers: {
-      'content-type': r.headers.get('content-type') || 'application/json',
-      'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff',
-    },
+    headers: respHeaders,
   });
   if (refreshed) {
     setAuthCookies(res, refreshed.access_token, refreshed.refresh_token, refreshed.expires_in, req);

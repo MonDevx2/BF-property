@@ -19,6 +19,7 @@ export const ALLOWED_PROXY_PREFIXES = new Set([
   'auth',
   'system',
   'agents',
+  'crm',
 ]);
 
 export function validateProxyPath(segments: string[]): string | null {

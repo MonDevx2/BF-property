@@ -221,6 +221,52 @@ fn push_public_filters<'a>(qb: &mut QueryBuilder<'a, Postgres>, query: &'a Prope
         qb.push(" AND p.longitude <= ");
         qb.push_bind(max_lng);
     }
+
+    let radial_target: Option<(f64, f64, f64)> = if let Some(code) = query
+        .transit_station
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        if let Some(station) = crate::models::transit::find_transit_station(code) {
+            let radius = query.radius_km.unwrap_or(1.5).clamp(0.1, 50.0);
+            Some((station.latitude, station.longitude, radius))
+        } else {
+            qb.push(" AND FALSE");
+            None
+        }
+    } else if let (Some(c_lat), Some(c_lng)) = (query.center_lat, query.center_lng) {
+        if c_lat.is_finite() && c_lng.is_finite() && (-90.0..=90.0).contains(&c_lat) && (-180.0..=180.0).contains(&c_lng) {
+            let radius = query.radius_km.unwrap_or(5.0).clamp(0.1, 50.0);
+            Some((c_lat, c_lng, radius))
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
+    if let Some((c_lat, c_lng, radius_km)) = radial_target {
+        let lat_delta = radius_km / 111.0;
+        let cos_lat = c_lat.to_radians().cos().abs().max(0.01);
+        let lng_delta = radius_km / (111.0 * cos_lat);
+        qb.push(" AND p.latitude BETWEEN ");
+        qb.push_bind(c_lat - lat_delta);
+        qb.push(" AND ");
+        qb.push_bind(c_lat + lat_delta);
+        qb.push(" AND p.longitude BETWEEN ");
+        qb.push_bind(c_lng - lng_delta);
+        qb.push(" AND ");
+        qb.push_bind(c_lng + lng_delta);
+        qb.push(" AND (6371.0 * ACOS(LEAST(1.0, GREATEST(-1.0, COS(RADIANS(");
+        qb.push_bind(c_lat);
+        qb.push(")) * COS(RADIANS(p.latitude)) * COS(RADIANS(p.longitude) - RADIANS(");
+        qb.push_bind(c_lng);
+        qb.push(")) + SIN(RADIANS(");
+        qb.push_bind(c_lat);
+        qb.push(")) * SIN(RADIANS(p.latitude)))))) <= ");
+        qb.push_bind(radius_km);
+    }
 }
 
 pub async fn list_public(
@@ -629,6 +675,17 @@ pub async fn create_property(
     .fetch_one(pool)
     .await?;
 
+    if req.price > 0 {
+        let _ = sqlx::query(
+            "INSERT INTO property_price_history (property_id, price, note) VALUES ($1, $2, $3)",
+        )
+        .bind(id)
+        .bind(req.price)
+        .bind("ราคาเริ่มต้นประกาศ")
+        .execute(pool)
+        .await;
+    }
+
     let row = fetch_by_id_raw(pool, id, Some(owner_id)).await?;
     let dto = PropertyDto::from(row);
 
@@ -799,12 +856,124 @@ pub async fn update_property(
     .execute(pool)
     .await?;
 
+    if req.price != old_price && req.price > 0 {
+        let note = if price_dropped {
+            "ปรับลดราคา"
+        } else {
+            "ปรับขึ้นราคา"
+        };
+        let _ = sqlx::query(
+            "INSERT INTO property_price_history (property_id, price, note) VALUES ($1, $2, $3)",
+        )
+        .bind(id)
+        .bind(req.price)
+        .bind(note)
+        .execute(pool)
+        .await;
+    }
+
     let updated = fetch_by_id_raw(pool, id, Some(user_id)).await?;
     let dto = PropertyDto::from(updated);
     if price_dropped {
         notification_service::notify_price_drop(pool, mailer, &dto, old_price).await;
     }
     Ok(dto)
+}
+
+pub async fn get_price_history(
+    pool: &PgPool,
+    id_or_slug: &str,
+) -> AppResult<Vec<crate::models::market::PriceHistoryPoint>> {
+    let target_id: Option<Uuid> = if let Ok(uuid) = Uuid::parse_str(id_or_slug) {
+        sqlx::query_scalar("SELECT id FROM properties WHERE id = $1 AND status != 4")
+            .bind(uuid)
+            .fetch_optional(pool)
+            .await?
+    } else {
+        sqlx::query_scalar("SELECT id FROM properties WHERE slug = $1 AND status != 4")
+            .bind(id_or_slug)
+            .fetch_optional(pool)
+            .await?
+    };
+
+    let property_id =
+        target_id.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
+
+    let items: Vec<crate::models::market::PriceHistoryPoint> = sqlx::query_as(
+        r#"
+        SELECT id, property_id, price, note, recorded_at
+        FROM property_price_history
+        WHERE property_id = $1
+        ORDER BY recorded_at ASC
+        LIMIT 100
+        "#,
+    )
+    .bind(property_id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(items)
+}
+
+pub async fn list_similar(
+    pool: &PgPool,
+    id_or_slug: &str,
+    viewer_id: Option<Uuid>,
+    limit: u32,
+) -> AppResult<Vec<PropertyDto>> {
+    #[derive(sqlx::FromRow)]
+    struct TargetMeta {
+        id: Uuid,
+        listing_intent: String,
+        property_type: i16,
+        province: String,
+        price: i64,
+    }
+
+    let target: Option<TargetMeta> = if let Ok(uuid) = Uuid::parse_str(id_or_slug) {
+        sqlx::query_as(
+            "SELECT id, listing_intent, property_type, province, price FROM properties WHERE id = $1 AND status != 4",
+        )
+        .bind(uuid)
+        .fetch_optional(pool)
+        .await?
+    } else {
+        sqlx::query_as(
+            "SELECT id, listing_intent, property_type, province, price FROM properties WHERE slug = $1 AND status != 4",
+        )
+        .bind(id_or_slug)
+        .fetch_optional(pool)
+        .await?
+    };
+
+    let t = target.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
+    let lim = limit.clamp(1, 8) as i64;
+
+    let sql = format!(
+        r#"{BASE_SELECT} LEFT JOIN favorites f ON f.property_id = p.id AND f.user_id = $1
+        WHERE p.id <> $2
+          AND p.status IN (1, 2)
+          AND p.listing_intent = $3
+        ORDER BY
+            CASE WHEN p.province = $4 THEN 0 ELSE 1 END ASC,
+            CASE WHEN p.property_type = $5 THEN 0 ELSE 1 END ASC,
+            ABS(p.price - $6) ASC,
+            p.created_at DESC
+        LIMIT $7"#
+    );
+
+    let rows: Vec<PropertyRow> = sqlx::query_as(&sql)
+        .bind(viewer_id)
+        .bind(t.id)
+        .bind(&t.listing_intent)
+        .bind(&t.province)
+        .bind(t.property_type)
+        .bind(t.price)
+        .bind(lim)
+        .fetch_all(pool)
+        .await?;
+
+    Ok(rows.into_iter().map(PropertyDto::from).collect())
 }
 
 pub async fn boost_property_owner(

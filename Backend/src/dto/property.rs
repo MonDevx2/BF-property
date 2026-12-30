@@ -122,6 +122,10 @@ pub struct PropertyListQuery {
     pub max_lat: Option<f64>,
     pub min_lng: Option<f64>,
     pub max_lng: Option<f64>,
+    pub transit_station: Option<String>,
+    pub center_lat: Option<f64>,
+    pub center_lng: Option<f64>,
+    pub radius_km: Option<f64>,
     pub sort: Option<String>,
     pub page: Option<u32>,
     pub limit: Option<u32>,
@@ -138,6 +142,11 @@ pub struct MyPropertiesQuery {
 
 #[derive(Debug, Clone, Default, Deserialize, IntoParams)]
 pub struct RecommendedQuery {
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, IntoParams)]
+pub struct SimilarPropertiesQuery {
     pub limit: Option<u32>,
 }
 

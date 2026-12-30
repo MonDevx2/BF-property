@@ -20,6 +20,8 @@ struct RawAgentRow {
     listing_count: i64,
     verified_listings: i64,
     total_views: i64,
+    avg_rating: f64,
+    review_count: i64,
     created_at: chrono::DateTime<chrono::Utc>,
 }
 
@@ -37,6 +39,8 @@ impl From<RawAgentRow> for AgentSummary {
             listing_count: r.listing_count,
             verified_listings: r.verified_listings,
             total_views: r.total_views,
+            avg_rating: (r.avg_rating * 100.0).round() / 100.0,
+            review_count: r.review_count,
             member_since: r.created_at,
         }
     }
@@ -49,7 +53,9 @@ pub async fn list_agents(pool: &PgPool) -> AppResult<Vec<AgentSummary>> {
                u.is_verified_agent, u.response_rate, u.created_at,
                COUNT(p.id)::bigint AS listing_count,
                COALESCE(SUM(CASE WHEN p.is_verified THEN 1 ELSE 0 END), 0)::bigint AS verified_listings,
-               COALESCE(SUM(p.view_count), 0)::bigint AS total_views
+               COALESCE(SUM(p.view_count), 0)::bigint AS total_views,
+               COALESCE((SELECT AVG(r.rating::double precision) FROM agent_reviews r WHERE r.agent_id = u.id), 0.0) AS avg_rating,
+               COALESCE((SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id), 0)::bigint AS review_count
         FROM users u
         JOIN properties p ON p.owner_id = u.id AND p.status != 4
         GROUP BY u.id
@@ -74,7 +80,9 @@ pub async fn get_agent_profile(
                u.is_verified_agent, u.response_rate, u.created_at,
                COUNT(p.id)::bigint AS listing_count,
                COALESCE(SUM(CASE WHEN p.is_verified THEN 1 ELSE 0 END), 0)::bigint AS verified_listings,
-               COALESCE(SUM(p.view_count), 0)::bigint AS total_views
+               COALESCE(SUM(p.view_count), 0)::bigint AS total_views,
+               COALESCE((SELECT AVG(r.rating::double precision) FROM agent_reviews r WHERE r.agent_id = u.id), 0.0) AS avg_rating,
+               COALESCE((SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id), 0)::bigint AS review_count
         FROM users u
         LEFT JOIN properties p ON p.owner_id = u.id AND p.status != 4
         WHERE u.id = $1

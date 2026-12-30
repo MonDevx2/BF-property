@@ -1,6 +1,12 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { fetchBankRates, fetchMarketStats, fetchPropertyBySlugOrId } from '@/lib/api-server';
+import {
+  fetchBankRates,
+  fetchMarketStats,
+  fetchPriceHistory,
+  fetchPropertyBySlugOrId,
+  fetchSimilarProperties,
+} from '@/lib/api-server';
 import { resolveImageUrl, safeJsonLd } from '@/lib/property-helpers';
 import { PropertyDetailClient } from '@/components/PropertyDetailClient';
 
@@ -45,10 +51,12 @@ export default async function PropertyDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [property, marketStats, bankRates] = await Promise.all([
+  const [property, marketStats, bankRates, priceHistory, similarProperties] = await Promise.all([
     fetchPropertyBySlugOrId(slug),
     fetchMarketStats(slug),
     fetchBankRates(),
+    fetchPriceHistory(slug),
+    fetchSimilarProperties(slug, 4),
   ]);
   if (!property) {
     notFound();
@@ -96,6 +104,8 @@ export default async function PropertyDetailPage({
         property={property}
         initialMarketStats={marketStats}
         initialBankRates={bankRates}
+        initialPriceHistory={priceHistory}
+        similarProperties={similarProperties}
       />
     </>
   );

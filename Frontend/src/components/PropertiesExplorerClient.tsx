@@ -4,11 +4,11 @@ import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Columns2, LayoutGrid, Map as MapIcon, X } from 'lucide-react';
-import type { Property, SearchFiltersState } from '@/lib/types';
+import type { Property, SearchFiltersState, TransitStation } from '@/lib/types';
 import { useApp } from './AppShell';
 import { PropertyCard } from './PropertyCard';
 import { buildSearchQuery } from '@/lib/property-helpers';
-import type { MapBounds } from './PropertyMapExplorer';
+import type { MapBounds, MapRadiusSearch } from './PropertyMapExplorer';
 
 const PropertyMapExplorer = dynamic(() => import('./PropertyMapExplorer'), { ssr: false });
 
@@ -16,14 +16,38 @@ export function PropertiesExplorerClient({
   properties,
   filters,
   initialView,
+  transitStations = [],
 }: {
   properties: Property[];
   filters: SearchFiltersState;
   initialView: 'list' | 'split' | 'map';
+  transitStations?: TransitStation[];
 }) {
   const router = useRouter();
   const { dict } = useApp();
   const [view, setView] = useState<'list' | 'split' | 'map'>(initialView);
+
+  const selectedStation = filters.transit_station
+    ? transitStations.find((s) => s.code === filters.transit_station) ?? null
+    : null;
+
+  const activeCircle = selectedStation
+    ? {
+        lat: selectedStation.latitude,
+        lng: selectedStation.longitude,
+        radiusKm: Number(filters.radius_km) || 1.5,
+        color: selectedStation.line_color,
+        label: `${selectedStation.name_th} (${selectedStation.line_name})`,
+      }
+    : filters.center_lat && filters.center_lng
+      ? {
+          lat: Number(filters.center_lat),
+          lng: Number(filters.center_lng),
+          radiusKm: Number(filters.radius_km) || 3,
+          color: '#14428a',
+          label: `${Number(filters.radius_km) || 3} km`,
+        }
+      : null;
 
   const switchView = (next: 'list' | 'split' | 'map') => {
     setView(next);
@@ -39,6 +63,27 @@ export function PropertiesExplorerClient({
       max_lat: String(b.maxLat),
       min_lng: String(b.minLng),
       max_lng: String(b.maxLng),
+      transit_station: '',
+      center_lat: '',
+      center_lng: '',
+      radius_km: '',
+      page: '1',
+    };
+    const qs = buildSearchQuery(next);
+    router.push(`/properties?${qs}&view=${view}`);
+  };
+
+  const applyRadius = (r: MapRadiusSearch) => {
+    const next: SearchFiltersState = {
+      ...filters,
+      min_lat: '',
+      max_lat: '',
+      min_lng: '',
+      max_lng: '',
+      transit_station: '',
+      center_lat: String(r.centerLat),
+      center_lng: String(r.centerLng),
+      radius_km: String(r.radiusKm),
       page: '1',
     };
     const qs = buildSearchQuery(next);
@@ -52,6 +97,10 @@ export function PropertiesExplorerClient({
       max_lat: '',
       min_lng: '',
       max_lng: '',
+      transit_station: '',
+      center_lat: '',
+      center_lng: '',
+      radius_km: '',
       page: '1',
     };
     const qs = buildSearchQuery(next);
@@ -59,7 +108,9 @@ export function PropertiesExplorerClient({
     router.push(`/properties${qs || suffix ? `?${qs}${suffix}` : ''}`);
   };
 
-  const hasBounds = Boolean(filters.min_lat || filters.max_lat || filters.min_lng || filters.max_lng);
+  const hasBounds = Boolean(
+    filters.min_lat || filters.max_lat || filters.min_lng || filters.max_lng || filters.center_lat || filters.transit_station
+  );
 
   return (
     <div>
@@ -105,7 +156,14 @@ export function PropertiesExplorerClient({
       </div>
 
       {view === 'map' ? (
-        <PropertyMapExplorer properties={properties} height={580} onSearchArea={applyBounds} />
+        <PropertyMapExplorer
+          properties={properties}
+          height={580}
+          onSearchArea={applyBounds}
+          onSearchRadius={applyRadius}
+          activeCircle={activeCircle}
+          transitStations={transitStations}
+        />
       ) : view === 'split' ? (
         <div
           style={{
@@ -123,7 +181,14 @@ export function PropertiesExplorerClient({
             )}
           </div>
           <div style={{ position: 'sticky', top: 88 }}>
-            <PropertyMapExplorer properties={properties} height={580} onSearchArea={applyBounds} />
+            <PropertyMapExplorer
+              properties={properties}
+              height={580}
+              onSearchArea={applyBounds}
+              onSearchRadius={applyRadius}
+              activeCircle={activeCircle}
+              transitStations={transitStations}
+            />
           </div>
         </div>
       ) : properties.length === 0 ? (

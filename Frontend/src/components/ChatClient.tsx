@@ -17,6 +17,7 @@ import {
   MessageCircle,
   Search,
   Send,
+  UserPlus,
   X,
 } from 'lucide-react';
 import type {
@@ -834,6 +835,31 @@ export function ChatClient({ initialRooms, initialRoomId }: ChatClientProps) {
                   <span>{formatMoney(activeRoom.property_price)}</span>
                   <ExternalLink size={13} />
                 </Link>
+                {activeRoom.counterpart_role === 'buyer' ? (
+                  <button
+                    type="button"
+                    className={styles.actionBtn}
+                    title={dict.crmFromChat}
+                    aria-label={dict.crmFromChat}
+                    onClick={() => {
+                      void apiProxy('crm/leads', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                          property_id: activeRoom.property_id,
+                          contact_user_id: activeRoom.buyer_id,
+                          chat_room_id: activeRoom.id,
+                          contact_name: activeRoom.counterpart_name,
+                          stage: 'contacted',
+                          notes: 'Added from chat',
+                        }),
+                      })
+                        .then(() => toast(dict.crmLeadAdded, 'success'))
+                        .catch(() => toast(dict.contactError, 'error'));
+                    }}
+                  >
+                    <UserPlus size={15} />
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className={`${styles.actionBtn} ${searchOpen ? styles.actionBtnActive : ''}`}

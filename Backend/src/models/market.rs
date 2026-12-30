@@ -17,6 +17,8 @@ pub struct AgentSummary {
     pub listing_count: i64,
     pub verified_listings: i64,
     pub total_views: i64,
+    pub avg_rating: f64,
+    pub review_count: i64,
     pub member_since: DateTime<Utc>,
 }
 
@@ -89,5 +91,73 @@ pub struct BankInterestRate {
     pub sort_order: i32,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AgentReviewDto {
+    pub id: Uuid,
+    pub agent_id: Uuid,
+    pub reviewer_id: Uuid,
+    pub reviewer_name: String,
+    pub reviewer_photo_url: Option<String>,
+    pub property_id: Option<Uuid>,
+    pub property_name: Option<String>,
+    pub rating: i16,
+    pub comment: String,
+    pub is_verified_interaction: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AgentReviewsResponse {
+    pub agent_id: Uuid,
+    pub avg_rating: f64,
+    pub review_count: i64,
+    pub can_review: bool,
+    pub items: Vec<AgentReviewDto>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, ToSchema)]
+pub struct PriceHistoryPoint {
+    pub id: Uuid,
+    pub property_id: Uuid,
+    pub price: i64,
+    pub note: String,
+    pub recorded_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AgentLeadDto {
+    pub id: Uuid,
+    pub owner_id: Uuid,
+    pub property_id: Option<Uuid>,
+    pub property_name: Option<String>,
+    pub property_slug: Option<String>,
+    pub contact_user_id: Option<Uuid>,
+    pub chat_room_id: Option<Uuid>,
+    pub contact_name: String,
+    pub contact_phone: String,
+    pub contact_email: String,
+    pub stage: String,
+    pub budget: Option<i64>,
+    pub notes: String,
+    pub next_follow_up: Option<chrono::NaiveDate>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CalendarEventDto {
+    pub id: String,
+    pub source: String,
+    pub title: String,
+    pub date: String,
+    pub time_label: String,
+    pub status: String,
+    pub property_id: Option<Uuid>,
+    pub property_name: Option<String>,
+    pub counterparty_name: String,
+    pub note: String,
 }
 

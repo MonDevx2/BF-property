@@ -676,5 +676,153 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
     .execute(pool)
     .await;
 
-    tracing::info!("Seeded BF-property demo user, admin user, 10 properties, demo chat, agent profile & featured listings");
+    // v2.5 idempotent seed: price history points, verified 5-star review, and 3 CRM leads
+    if let Some((prop_id,)) = prop_id_opt {
+        let hist_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM property_price_history WHERE property_id = $1",
+        )
+        .bind(prop_id)
+        .fetch_one(pool)
+        .await
+        .unwrap_or(0);
+        if hist_count <= 1 {
+            let _ = sqlx::query("DELETE FROM property_price_history WHERE property_id = $1")
+                .bind(prop_id)
+                .execute(pool)
+                .await;
+            let history_pts = [
+                (13_500_000i64, "ราคาเปิดตัวโครงการ", 180i64),
+                (12_900_000i64, "ปรับราคาพิเศษไตรมาส 3", 90i64),
+                (12_500_000i64, "ปรับราคาล่าสุด พร้อมโอน", 14i64),
+            ];
+            for (price, note, days_ago) in history_pts {
+                let _ = sqlx::query(
+                    "INSERT INTO property_price_history (property_id, price, note, recorded_at) VALUES ($1, $2, $3, NOW() - make_interval(days => $4::int))",
+                )
+                .bind(prop_id)
+                .bind(price)
+                .bind(note)
+                .bind(days_ago as i32)
+                .execute(pool)
+                .await;
+            }
+        }
+    }
+
+    let nimman_id_opt: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM properties WHERE slug = 'nimman-horizon-condo'")
+            .fetch_optional(pool)
+            .await
+            .ok()
+            .flatten();
+    if let Some((nimman_id,)) = nimman_id_opt {
+        let hist_count: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM property_price_history WHERE property_id = $1",
+        )
+        .bind(nimman_id)
+        .fetch_one(pool)
+        .await
+        .unwrap_or(0);
+        if hist_count <= 1 {
+            let _ = sqlx::query("DELETE FROM property_price_history WHERE property_id = $1")
+                .bind(nimman_id)
+                .execute(pool)
+                .await;
+            let history_pts = [
+                (3_650_000i64, "ราคาเริ่มต้น", 150i64),
+                (3_450_000i64, "โปรโมชันห้องมุมวิวภูเขา", 25i64),
+            ];
+            for (price, note, days_ago) in history_pts {
+                let _ = sqlx::query(
+                    "INSERT INTO property_price_history (property_id, price, note, recorded_at) VALUES ($1, $2, $3, NOW() - make_interval(days => $4::int))",
+                )
+                .bind(nimman_id)
+                .bind(price)
+                .bind(note)
+                .bind(days_ago as i32)
+                .execute(pool)
+                .await;
+            }
+        }
+    }
+
+    if let (Some((admin_id,)), Some((prop_id,))) = (admin_id_opt, prop_id_opt) {
+        if admin_id != demo_user_id {
+            let _ = sqlx::query(
+                r#"
+                INSERT INTO agent_reviews (agent_id, reviewer_id, property_id, rating, comment, is_verified_interaction)
+                VALUES ($1, $2, $3, 5, 'ตอบไวมาก ให้ข้อมูลละเอียดและพาชมโครงการตรงเวลาครับ แนะนำเลย', TRUE)
+                ON CONFLICT (agent_id, reviewer_id) DO NOTHING
+                "#,
+            )
+            .bind(demo_user_id)
+            .bind(admin_id)
+            .bind(prop_id)
+            .execute(pool)
+            .await;
+        }
+    }
+
+    let lead_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM agent_leads WHERE owner_id = $1")
+        .bind(demo_user_id)
+        .fetch_one(pool)
+        .await
+        .unwrap_or(0);
+    if lead_count == 0 {
+        let leads = [
+            (
+                prop_id_opt.map(|r| r.0),
+                "คุณธนกร วัฒนากูล",
+                "089-111-2233",
+                "thanakorn.demo@example.com",
+                "new",
+                Some(12_800_000i64),
+                "สนใจบ้านเดี่ยวสุขุมวิท ถามเรื่องสินเชื่อ ธอส. และค่าโอน",
+                Some(3i32),
+            ),
+            (
+                prop_id_opt.map(|r| r.0),
+                "คุณศิริพร ชัยเจริญ",
+                "086-445-7788",
+                "siriporn.demo@example.com",
+                "viewing",
+                Some(12_500_000i64),
+                "นัดชมบ้านเสาร์นี้ 13:00 น. ขอใบเสนอราคาโบรชัวร์",
+                Some(5i32),
+            ),
+            (
+                nimman_id_opt.map(|r| r.0),
+                "Mr. Wei Lin (Demo)",
+                "081-990-1122",
+                "weilin.demo@example.com",
+                "negotiating",
+                Some(3_350_000i64),
+                "ต่อรองราคาเงินสด 3.35 ลบ. รอยืนยันค่าโอนคนละครึ่ง",
+                Some(2i32),
+            ),
+        ];
+        for (pid, name, phone, email, stage, budget, notes, days_ahead) in leads {
+            let _ = sqlx::query(
+                r#"
+                INSERT INTO agent_leads (
+                    owner_id, property_id, contact_name, contact_phone, contact_email,
+                    stage, budget, notes, next_follow_up
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, (CURRENT_DATE + $9::int))
+                "#,
+            )
+            .bind(demo_user_id)
+            .bind(pid)
+            .bind(name)
+            .bind(phone)
+            .bind(email)
+            .bind(stage)
+            .bind(budget)
+            .bind(notes)
+            .bind(days_ahead.unwrap_or(3))
+            .execute(pool)
+            .await;
+        }
+    }
+
+    tracing::info!("Seeded BF-property demo user, admin user, 10 properties, demo chat, agent profile, featured listings, price history, verified review & CRM leads");
 }

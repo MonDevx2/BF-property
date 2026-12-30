@@ -8,12 +8,12 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791?logo=postgresql&logoColor=white)](docker-compose.yml)
 [![Next.js](https://img.shields.io/badge/Next.js-16.5%20SSR-000000?logo=next.js&logoColor=white)](Frontend/package.json)
 [![OpenAPI](https://img.shields.io/badge/OpenAPI-3.1%20Swagger-0d9488?logo=swagger&logoColor=white)](Backend/src/openapi.rs)
-[![Tests](https://img.shields.io/badge/Tests-76%2F76%20Passing-16a34a)](#testing--quality-checks)
+[![Tests](https://img.shields.io/badge/Tests-85%2F85%20Passing-16a34a)](#testing--quality-checks)
 [![Security](https://img.shields.io/badge/OWASP%20Pentest-20%2F20%20Fixed-059669)](docs/SECURITY_PENTEST_REPORT.md)
 [![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-100% local-first · Native PostgreSQL Auth · Real-time Rich Chat · Agent Profiles & Certificate OG Cards · Social Media Share · Configurable Thai Bank Mortgage Rates · 360° Virtual Tour · Real-time THB/USD/CNY FX · LINE Seed Sans TH
+100% local-first · Native PostgreSQL Auth · Real-time Rich Chat · Financial Suite (DSR / Transfer / Yield) · 43-Station Transit & Radius Search · QR Brochure PDF · Verified Reviews & Price History · Agent CRM (.ics) · Real-time THB/USD/CNY FX · LINE Seed Sans TH
 
 [Preview](#preview) · [Documentation](#documentation) · [Quick Start](#quick-start) · [Configuration](#configuration) · [API](#api-overview) · [Testing](#testing--quality-checks)
 
@@ -68,7 +68,7 @@ flowchart LR
 | Layer | Technologies |
 | :--- | :--- |
 | **Backend API** | Rust (2021), `axum 0.8`, `sqlx 0.8`, `tokio`, `reqwest 0.12`, `utoipa 5`, `argon2`, `jsonwebtoken`, `validator`, `lettre` |
-| **Database** | PostgreSQL 17 (`pgcrypto`, SQLx auto-migrations `000001`–`000005`, 14 tables) |
+| **Database** | PostgreSQL 17 (`pgcrypto`, SQLx auto-migrations `000001`–`000007`, 17 tables) |
 | **Web Frontend** | Next.js `16.5.3` (App Router SSR + `next/og` Satori), React `19.3.1`, TypeScript `5.8`, Vanilla CSS, Leaflet, Vitest 5 |
 | **Typography & Assets** | Self-hosted **LINE Seed Sans TH** (`WOFF2` + `TTF` for OG PNGs, SIL OFL 1.1) & copyright-free synthetic architectural illustrations |
 | **Infrastructure** | Docker Compose (`postgres`, `mailpit`, `api`, `web`), `Makefile` |
@@ -80,7 +80,7 @@ BF-property/
 ├── Backend/
 │   ├── Cargo.toml
 │   ├── Dockerfile
-│   ├── migrations/              # PostgreSQL 17 migrations (000001–000005)
+│   ├── migrations/              # PostgreSQL 17 migrations (000001–000007)
 │   ├── seed_assets/             # Copyright-free vector illustrations synced to uploads/seed/
 │   └── src/                     # config, db, dto, handlers, middleware, models, services, utils, openapi
 ├── Frontend/
@@ -155,9 +155,17 @@ Copy `.env.example` to `.env`. Key variables (full reference in [docs/TECHNICAL_
 
 ---
 
-## What's New in v2.3 (Rich Chat Upgrades & Growth Suite)
+## What's New in v2.5 (Financial Suite, Transit Pro, Trust/QR & Agent CRM)
 
-- **Rich Real-Time Chat**: In-chat message search (`?q=`), **image/floor-plan upload** (`?category=chat`), **location pin sharing**, interactive **viewing appointment cards** (live Confirm/Decline via WS `message_updated`, self-confirm rejected `403`), **Block/Unblock** enforcement (`403` on send), **Report User** queue (+ Admin `Chat Reports` tab), and **Push Notification device registration** (`/notifications/devices` + Web `Notification` API toggle).
+- **Financial & Investor Suite (`/tools/financial`)**: 4-tab calculator combining **Mortgage + Bank Rates**, **Loan Affordability / DSR**, **Land Department Transfer Fees & Tax** (w/ Gov Stimulus `0.01%` toggle ≤ 7M THB, SBT `3.3%` vs Stamp Duty `0.5%`, 50/50 split), and **Rental Yield & ROI** (gross/net yield, monthly cash flow, payback period).
+- **Transit & Map Search Pro**: **43 curated Bangkok transit stations** (BTS / MRT / ARL / SRT Red / Yellow / Pink / Purple), Haversine radius search (`transit_station`, `center_lat`, `center_lng`, `radius_km`), radius circle overlay, and pure-TS zoom-aware grid marker clustering with DOM-safe popups.
+- **Trust, Price History & 1-Page Brochure PDF + QR**: Verified-interaction-only **Agent Reviews & Ratings** (checks `chat_rooms` OR `contact_inquiries`; self `400`, stranger `403`), automatic **Price History Timeline** with SVG chart, and 1-page printable A4 **Property Brochure** (`/properties/[slug]/brochure`) with zero-dependency pure-TS **ISO/IEC 18004 QR Code** SVG.
+- **Agent CRM & Discovery (`/crm`)**: Owner-scoped **Lead Pipeline** (`new → contacted → viewing → negotiating → closed / lost`), quick "Add to CRM" from buyer chats, **Unified Viewing Calendar** + safe RFC 5545 **`.ics` export** (`/api/proxy/crm/calendar.ics` forwarding `content-disposition`), **Similar Properties API**, and **Recently Viewed** shelf.
+
+## What's New in v2.4 & v2.3 (Social Share, Bank Rates, Rich Chat & Growth Suite)
+
+- **v2.4**: Social Media Share Modal (`Facebook`, `LINE`, `X`, `WhatsApp`, `Telegram`, Copy Link) with live share counter, **Agent Certificate OG Cards** (`/agents/[id]/opengraph-image`), and **Configurable Thai Bank Mortgage Rates** (`/reference/bank-rates`, Admin CRUD `/admin/bank-rates`).
+- **v2.3 — Rich Real-Time Chat**: In-chat message search (`?q=`), **image/floor-plan upload** (`?category=chat`), **location pin sharing**, interactive **viewing appointment cards** (live Confirm/Decline via WS `message_updated`, self-confirm rejected `403`), **Block/Unblock** enforcement (`403` on send), **Report User** queue (+ Admin `Chat Reports` tab), and **Push Notification device registration** (`/notifications/devices` + Web `Notification` API toggle).
 - **Verified Agent Profiles (`/agents` & `/agents/[id]`)**: Public agent directory & profile pages displaying Verified Agent badge, agency (`BF Premier Realty`), license no., bio, response rate, KPI stats, and listings — with strict email/PII privacy.
 - **Featured / Boosted Listings**: Owner 7-day self-boost (`POST /properties/{id}/boost`, capped at 2 active for standard users), Admin 30-day feature toggle, gold `Featured` badge, and boosted sort priority.
 - **Market Price Benchmark & Estimator**: District/province price-per-unit benchmark gauge (`GET /properties/{slug}/market-stats`) and fair-price range estimator helper inside the Listing Wizard (`GET /reference/price-estimate`).
@@ -177,33 +185,34 @@ Copy `.env.example` to `.env`. Key variables (full reference in [docs/TECHNICAL_
 
 ## API Overview
 
-Base path: `/api/v1` (interactive spec at `/docs` · OpenAPI 2.3.0).
+Base path: `/api/v1` (interactive spec at `/docs` · OpenAPI 2.5.0).
 
 - **Auth & Verification**: `POST /auth/{register,login,refresh,logout,forgot-password,reset-password,request-email-verification,verify-email}`, `PUT /auth/change-password`
-- **Users & Agents**: `GET/PUT /users/me`, `POST /users/me/avatar`, `GET /agents`, `GET /agents/{id}`
-- **Properties, Boost & Market**: `GET/POST /properties` (supports `listing_intent`, `verified_only`, `featured_only`, `min_lat/max_lat/min_lng/max_lng`), `GET /properties/{recommended,mine,mine/analytics,{id_or_slug},{id_or_slug}/market-stats}`, `PUT/DELETE /properties/{id}`, `PATCH /properties/{id}/status`, `POST /properties/{id}/{report,boost}`
+- **Users, Agents & Reviews**: `GET/PUT /users/me`, `POST /users/me/avatar`, `GET /agents`, `GET /agents/{id}`, `GET/POST /agents/{id}/reviews` (verified-interaction only)
+- **Properties, Transit, History & Boost**: `GET/POST /properties` (supports `listing_intent`, `verified_only`, `featured_only`, `min_lat/max_lat/min_lng/max_lng`, `transit_station`, `center_lat/center_lng`, `radius_km`), `GET /properties/{recommended,mine,mine/analytics,{id_or_slug},{id_or_slug}/market-stats,{id_or_slug}/price-history,{id_or_slug}/similar}`, `PUT/DELETE /properties/{id}`, `PATCH /properties/{id}/status`, `POST /properties/{id}/{report,boost,share}`
+- **Agent CRM & Calendar**: `GET/POST /crm/leads`, `PATCH/DELETE /crm/leads/{id}`, `GET /crm/calendar`, `GET /crm/calendar.ics` (RFC 5545 escaped)
 - **Real-Time Chat (WebSocket & REST)**: `POST/GET /chat/rooms`, `GET/POST /chat/rooms/{id}/messages` (`?q=`), `PATCH /chat/rooms/{id}/messages/{msg_id}/viewing`, `POST /chat/rooms/{id}/{read,report}`, `GET/POST /chat/blocks`, `DELETE /chat/blocks/{user_id}`, `POST /chat/ws-ticket`, `GET /chat/ws?ticket=<opaque>`
 - **Uploads**: `POST /uploads/images?category=outside|inside|avatars|chat` (magic-byte validated + resized ≤ 1600px + 480px `_thumb.*`)
 - **Favorites, Alerts, Push & Inquiries**: `GET/POST/DELETE /favorites`, `GET/POST/DELETE /saved-searches`, `GET /notifications`, `GET/POST /notifications/devices`, `DELETE /notifications/devices/{id}`, `PATCH /notifications/{id}/read`, `POST /notifications/read-all`, `GET/POST /properties/{id}/inquiries`, `GET /inquiries/mine`, `GET/POST /inquiries/{id}/replies`, `PATCH /inquiries/{id}/appointment`
-- **Admin (`role=admin`)**: `GET /admin/overview`, `GET /admin/users`, `PATCH /admin/users/{id}/{role,verify-agent}`, `GET /admin/properties`, `PATCH /admin/properties/{id}/{verify,feature}`, `DELETE /admin/properties/{id}`, `GET/PATCH /admin/{reports,chat-reports}`, `GET /admin/audit-logs`, `PUT /admin/system/settings`
-- **Reference & System**: `GET /reference/{exchange-rates,provinces,options,price-estimate}`, `POST /subscriptions`, `GET /health`, `GET /health/ready`, `GET /api/v1/system/status`
+- **Admin (`role=admin`)**: `GET /admin/overview`, `GET /admin/users`, `PATCH /admin/users/{id}/{role,verify-agent}`, `GET /admin/properties`, `PATCH /admin/properties/{id}/{verify,feature}`, `DELETE /admin/properties/{id}`, `GET/POST /admin/bank-rates`, `PUT/DELETE /admin/bank-rates/{id}`, `GET/PATCH /admin/{reports,chat-reports}`, `GET /admin/audit-logs`, `PUT /admin/system/settings`
+- **Reference & System**: `GET /reference/{exchange-rates,provinces,options,bank-rates,transit-stations,price-estimate}`, `POST /subscriptions`, `GET /health`, `GET /health/ready`, `GET /api/v1/system/status`
 
 ---
 
 ## Testing & Quality Checks
 
 ```bash
-# Backend: unit + PostgreSQL integration + WS E2E + pentest + v2.3 tests and strict Clippy
+# Backend: unit + PostgreSQL integration + WS E2E + pentest + v2.3/v2.4/v2.5 tests and strict Clippy
 cd Backend && DATABASE_URL=postgres://bfproperty:bfproperty@localhost:5432/bfproperty_test cargo test && cargo clippy --all-targets -- -D warnings
 
 # Frontend: dependency audit, TypeScript check, Vitest suite, and production SSR build
 cd Frontend && npm audit --audit-level=moderate && npm run typecheck && npm test && npm run build
 ```
 
-Latest verified results (v2.3):
-- **Backend**: `cargo test` **40/40 passed** (31 unit + 3 Postgres integration + 1 `chat_realtime` TCP WS E2E + 4 `security_pentest` + 1 `v2_3_features`) · `clippy -D warnings` **0 errors, 0 warnings**
-- **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **32/32 passed** (6 files) · Next.js standalone build **33 routes clean**
-- **Live Verification (`:8080`, `:3000`, `:8090`)**: **36/36 HTTP black-box pentest checks passed** + **20/20 live WS & v2.3 API/OG PNG checks passed** — see [docs/SECURITY_PENTEST_REPORT.md](docs/SECURITY_PENTEST_REPORT.md)
+Latest verified results (v2.5):
+- **Backend**: `cargo test` **45/45 passed** (33 unit + 3 Postgres integration + 1 `chat_realtime` TCP WS E2E + 4 `security_pentest` + 1 `v2_3` + 1 `v2_4` + 2 `v2_5`) · `clippy -D warnings` **0 errors, 0 warnings**
+- **Frontend**: `npm audit --audit-level=moderate` **0 vulnerabilities** · `tsc --noEmit` **0 errors** · Vitest **40/40 passed** (6 files) · Next.js standalone build **37 routes clean**
+- **Live Verification (`:8080`, `:3000`, `:8090`)**: **44/44 live v2.5 checks** + **23/23 live v2.4 checks** + **20/20 live WS & v2.3 checks** + **36/36 HTTP black-box pentest checks PASSED** — see [docs/SECURITY_PENTEST_REPORT.md](docs/SECURITY_PENTEST_REPORT.md)
 
 ---
 

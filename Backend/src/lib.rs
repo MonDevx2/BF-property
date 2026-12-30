@@ -184,6 +184,11 @@ pub fn build_router(state: AppState) -> Router {
             "/properties/{id}/inquiries",
             post(handlers::inquiries::create_inquiry),
         )
+        .route(
+            "/agents/{id}/reviews",
+            post(handlers::crm::upsert_agent_review),
+        )
+        .route("/crm/leads", post(handlers::crm::create_lead))
         .route("/chat/rooms", post(handlers::chat::create_room))
         .route(
             "/chat/rooms/{id}/messages",
@@ -209,6 +214,13 @@ pub fn build_router(state: AppState) -> Router {
         .merge(upload_images_route)
         .merge(upload_avatar_route)
         .merge(rate_limited_write_routes)
+        .route("/crm/leads", get(handlers::crm::list_leads))
+        .route(
+            "/crm/leads/{id}",
+            patch(handlers::crm::update_lead).delete(handlers::crm::delete_lead),
+        )
+        .route("/crm/calendar", get(handlers::crm::list_calendar))
+        .route("/crm/calendar.ics", get(handlers::crm::export_calendar_ics))
         .route("/chat/rooms", get(handlers::chat::list_rooms))
         .route(
             "/chat/rooms/{id}/messages",
@@ -227,6 +239,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/chat/ws", get(handlers::chat::ws_handler))
         .route("/agents", get(handlers::agents::list_agents))
         .route("/agents/{id}", get(handlers::agents::get_agent))
+        .route("/agents/{id}/reviews", get(handlers::crm::list_agent_reviews))
         .route(
             "/users/me",
             get(handlers::users::get_me).put(handlers::users::update_me),
@@ -247,6 +260,14 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/properties/{id_or_slug}/market-stats",
             get(handlers::agents::market_stats),
+        )
+        .route(
+            "/properties/{id_or_slug}/price-history",
+            get(handlers::properties::price_history),
+        )
+        .route(
+            "/properties/{id_or_slug}/similar",
+            get(handlers::properties::similar_properties),
         )
         .route(
             "/properties/{id_or_slug}",
@@ -314,6 +335,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/reference/bank-rates",
             get(handlers::reference::bank_rates),
+        )
+        .route(
+            "/reference/transit-stations",
+            get(handlers::reference::transit_stations),
         )
         .layer(from_fn_with_state(global_limiter, rate_limit_middleware));
 

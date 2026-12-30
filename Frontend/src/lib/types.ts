@@ -331,6 +331,10 @@ export interface SearchFiltersState {
   max_lat?: string;
   min_lng?: string;
   max_lng?: string;
+  transit_station?: string;
+  center_lat?: string;
+  center_lng?: string;
+  radius_km?: string;
   view?: string;
   sort?: string;
   page?: string;
@@ -414,6 +418,8 @@ export interface AgentSummary {
   listing_count: number;
   verified_listings: number;
   total_views: number;
+  avg_rating?: number;
+  review_count?: number;
   member_since: string;
 }
 
@@ -462,5 +468,81 @@ export interface PriceEstimateResponse {
   estimated_mid_price: number;
   estimated_max_price: number;
   used_fallback: boolean;
+}
+
+export interface TransitStation {
+  code: string;
+  line: string;
+  line_name: string;
+  line_color: string;
+  name_th: string;
+  name_en: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface AgentReview {
+  id: string;
+  agent_id: string;
+  reviewer_id: string;
+  reviewer_name: string;
+  reviewer_photo_url: string | null;
+  property_id: string | null;
+  property_name: string | null;
+  rating: number;
+  comment: string;
+  is_verified_interaction: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentReviewsResponse {
+  agent_id: string;
+  avg_rating: number;
+  review_count: number;
+  can_review: boolean;
+  items: AgentReview[];
+}
+
+export interface PriceHistoryPoint {
+  id: string;
+  property_id: string;
+  price: number;
+  note: string;
+  recorded_at: string;
+}
+
+export type LeadStage = 'new' | 'contacted' | 'viewing' | 'negotiating' | 'closed' | 'lost';
+
+export interface AgentLead {
+  id: string;
+  owner_id: string;
+  property_id: string | null;
+  property_name: string | null;
+  property_slug: string | null;
+  contact_user_id: string | null;
+  chat_room_id: string | null;
+  contact_name: string;
+  contact_phone: string;
+  contact_email: string;
+  stage: LeadStage;
+  budget: number | null;
+  notes: string;
+  next_follow_up: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CalendarEventItem {
+  id: string;
+  source: 'inquiry' | 'chat_viewing_card' | 'lead_follow_up' | string;
+  title: string;
+  date: string;
+  time_label: string;
+  status: string;
+  property_id: string | null;
+  property_name: string | null;
+  counterparty_name: string;
+  note: string;
 }
 

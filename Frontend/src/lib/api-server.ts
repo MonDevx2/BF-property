@@ -220,4 +220,56 @@ export async function fetchBankRates(): Promise<import('./types').BankInterestRa
   return res?.data ?? [];
 }
 
+export async function fetchTransitStations(): Promise<import('./types').TransitStation[]> {
+  const res = await serverFetch<ApiResponse<import('./types').TransitStation[]>>(
+    '/reference/transit-stations'
+  );
+  return res?.data ?? [];
+}
+
+export async function fetchPriceHistory(
+  idOrSlug: string
+): Promise<import('./types').PriceHistoryPoint[]> {
+  const res = await serverFetch<ApiResponse<import('./types').PriceHistoryPoint[]>>(
+    `/properties/${encodeURIComponent(idOrSlug)}/price-history`
+  );
+  return res?.data ?? [];
+}
+
+export async function fetchSimilarProperties(
+  idOrSlug: string,
+  limit = 4
+): Promise<Property[]> {
+  const res = await serverFetch<ApiResponse<Property[]>>(
+    `/properties/${encodeURIComponent(idOrSlug)}/similar?limit=${limit}`,
+    { auth: true }
+  );
+  return res?.data ?? [];
+}
+
+export async function fetchAgentReviews(
+  id: string
+): Promise<import('./types').AgentReviewsResponse | null> {
+  const res = await serverFetch<ApiResponse<import('./types').AgentReviewsResponse>>(
+    `/agents/${encodeURIComponent(id)}/reviews`,
+    { auth: true }
+  );
+  return res?.data ?? null;
+}
+
+export async function fetchCrmLeads(): Promise<import('./types').AgentLead[]> {
+  const res = await serverFetch<ApiResponse<import('./types').AgentLead[]>>('/crm/leads', {
+    auth: true,
+  });
+  return res?.data ?? [];
+}
+
+export async function fetchCrmCalendar(): Promise<import('./types').CalendarEventItem[]> {
+  const res = await serverFetch<ApiResponse<import('./types').CalendarEventItem[]>>(
+    '/crm/calendar',
+    { auth: true }
+  );
+  return res?.data ?? [];
+}
+
 

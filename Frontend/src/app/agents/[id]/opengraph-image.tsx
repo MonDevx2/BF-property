@@ -136,6 +136,14 @@ export default async function Image({
                 <span style={{ fontSize: 16, color: '#cbd5e1' }}>Response Rate</span>
                 <span style={{ fontSize: 38, fontWeight: 700, color: '#fbbf24' }}>{responseRate}%</span>
               </div>
+              {agent && (agent.review_count ?? 0) > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span style={{ fontSize: 16, color: '#cbd5e1' }}>{`Reviews (${agent.review_count})`}</span>
+                  <span style={{ fontSize: 38, fontWeight: 700, color: '#fde68a' }}>
+                    {`${(agent.avg_rating ?? 0).toFixed(1)} / 5`}
+                  </span>
+                </div>
+              ) : null}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
               <span style={{ fontSize: 15, color: '#94a3b8' }}>Official Digital Credential</span>

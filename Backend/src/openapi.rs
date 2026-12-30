@@ -17,6 +17,7 @@ use crate::dto::common::{
     AnnouncementDto, ApiResponse, HealthResponse, MessageResponse, PaginatedResponse,
     PaginationMeta, SystemStatusResponse,
 };
+use crate::dto::crm::{CreateAgentReviewRequest, CreateLeadRequest, UpdateLeadRequest};
 use crate::dto::inquiry::{
     CreateInquiryReplyRequest, CreateInquiryRequest, SubscribeRequest,
     UpdateAppointmentStatusRequest,
@@ -39,12 +40,14 @@ use crate::models::inquiry::{
     ContactInquiry, InquiryReply, InquiryThreadSummary, MyInquiriesResponse, Subscription,
 };
 use crate::models::market::{
-    AgentProfileResponse, AgentProfileStats, AgentSummary, BankInterestRate, MarketStatsResponse,
-    PriceEstimateResponse,
+    AgentLeadDto, AgentProfileResponse, AgentProfileStats, AgentReviewDto, AgentReviewsResponse,
+    AgentSummary, BankInterestRate, CalendarEventDto, MarketStatsResponse, PriceEstimateResponse,
+    PriceHistoryPoint,
 };
 use crate::models::property::{ImageItem, NearbyPlace, PropertyDto};
 use crate::models::reference::{LabeledOption, ReferenceOptions};
 use crate::models::report::{AdminReportItem, PropertyReport};
+use crate::models::transit::TransitStation;
 use crate::models::user::UserProfile;
 use crate::services::audit_service::SecurityAuditLog;
 use crate::services::exchange_rate_service::ExchangeRatesDto;
@@ -73,7 +76,7 @@ impl Modify for SecurityAddon {
 #[openapi(
     info(
         title = "BF-property REST API",
-        version = "2.4.0",
+        version = "2.5.0",
         description = "Standardized Rust (Axum + SQLx + PostgreSQL + WebSocket) REST API for BF-property Web & Mobile"
     ),
     modifiers(&SecurityAddon),
@@ -98,6 +101,14 @@ impl Modify for SecurityAddon {
         handlers::agents::market_stats,
         handlers::agents::price_estimate,
         handlers::agents::boost_property,
+        handlers::crm::list_agent_reviews,
+        handlers::crm::upsert_agent_review,
+        handlers::crm::list_leads,
+        handlers::crm::create_lead,
+        handlers::crm::update_lead,
+        handlers::crm::delete_lead,
+        handlers::crm::list_calendar,
+        handlers::crm::export_calendar_ics,
         handlers::properties::list_properties,
         handlers::properties::recommended_properties,
         handlers::properties::my_properties,
@@ -108,6 +119,8 @@ impl Modify for SecurityAddon {
         handlers::properties::update_status,
         handlers::properties::delete_property,
         handlers::properties::record_share,
+        handlers::properties::price_history,
+        handlers::properties::similar_properties,
         handlers::uploads::upload_images,
         handlers::favorites::list_favorites,
         handlers::favorites::add_favorite,
@@ -162,6 +175,7 @@ impl Modify for SecurityAddon {
         handlers::reference::options,
         handlers::reference::exchange_rates,
         handlers::reference::bank_rates,
+        handlers::reference::transit_stations,
     ),
     components(schemas(
         ErrorBody,
@@ -199,6 +213,15 @@ impl Modify for SecurityAddon {
         AgentProfileStats,
         AgentProfileResponse,
         BankInterestRate,
+        AgentReviewDto,
+        AgentReviewsResponse,
+        PriceHistoryPoint,
+        AgentLeadDto,
+        CalendarEventDto,
+        TransitStation,
+        CreateAgentReviewRequest,
+        CreateLeadRequest,
+        UpdateLeadRequest,
         MarketStatsResponse,
         PriceEstimateResponse,
         ContactInquiry,
@@ -261,6 +284,13 @@ impl Modify for SecurityAddon {
         ApiResponse<AgentProfileResponse>,
         ApiResponse<BankInterestRate>,
         ApiResponse<Vec<BankInterestRate>>,
+        ApiResponse<AgentReviewDto>,
+        ApiResponse<AgentReviewsResponse>,
+        ApiResponse<Vec<PriceHistoryPoint>>,
+        ApiResponse<AgentLeadDto>,
+        ApiResponse<Vec<AgentLeadDto>>,
+        ApiResponse<Vec<CalendarEventDto>>,
+        ApiResponse<Vec<TransitStation>>,
         ApiResponse<MarketStatsResponse>,
         ApiResponse<PriceEstimateResponse>,
         ApiResponse<ContactInquiry>,

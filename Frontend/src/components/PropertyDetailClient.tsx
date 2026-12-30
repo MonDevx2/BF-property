@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -15,6 +15,7 @@ import {
   ChevronRight,
   ExternalLink,
   Eye,
+  FileText,
   Flag,
   GitCompareArrows,
   Heart,
@@ -33,6 +34,7 @@ import type {
   ApiResponse,
   BankInterestRate,
   MarketStatsResponse,
+  PriceHistoryPoint,
   Property,
   SocialShareChannel,
 } from '@/lib/types';
@@ -51,6 +53,9 @@ import { apiProxy } from '@/lib/api-client';
 import { ContactOwnerForm } from './ContactOwnerForm';
 import { LoanCalculator } from './LoanCalculator';
 import { MarketBenchmarkCard } from './MarketBenchmarkCard';
+import { PriceHistoryChart } from './PriceHistoryChart';
+import { PropertyCard } from './PropertyCard';
+import { RecentlyViewedShelf, recordRecentlyViewed } from './RecentlyViewedShelf';
 import { SocialShareModal } from './SocialShareModal';
 import { VirtualTourViewer } from './VirtualTourViewer';
 import styles from './PropertyDetail.module.css';
@@ -61,10 +66,14 @@ export function PropertyDetailClient({
   property,
   initialMarketStats = null,
   initialBankRates = [],
+  initialPriceHistory = [],
+  similarProperties = [],
 }: {
   property: Property;
   initialMarketStats?: MarketStatsResponse | null;
   initialBankRates?: BankInterestRate[];
+  initialPriceHistory?: PriceHistoryPoint[];
+  similarProperties?: Property[];
 }) {
   const router = useRouter();
   const {
@@ -89,6 +98,10 @@ export function PropertyDetailClient({
   const [startingChat, setStartingChat] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareCount, setShareCount] = useState(property.share_count ?? 0);
+
+  useEffect(() => {
+    recordRecentlyViewed(property);
+  }, [property]);
 
   const handleStartChat = async () => {
     if (!user) {
@@ -254,6 +267,14 @@ export function PropertyDetailClient({
             <Share2 size={15} />
             <span>{dict.share}</span>
           </button>
+          <Link
+            href={`/properties/${encodeURIComponent(property.slug)}/brochure`}
+            className="btn btn-secondary btn-sm"
+            data-testid="brochure-link-btn"
+          >
+            <FileText size={15} />
+            <span>{dict.brochureButton}</span>
+          </Link>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReportOpen(true)}>
             <Flag size={15} />
             <span>{dict.reportListing}</span>
@@ -456,6 +477,8 @@ export function PropertyDetailClient({
             initialStats={initialMarketStats}
           />
 
+          <PriceHistoryChart points={initialPriceHistory} />
+
           {intent === 'sale' ? (
             <LoanCalculator defaultPrice={property.price} initialBankRates={initialBankRates} />
           ) : null}
@@ -495,6 +518,21 @@ export function PropertyDetailClient({
             <ContactOwnerForm propertyId={property.id} />
           </div>
         </aside>
+      </div>
+
+      {similarProperties.length > 0 ? (
+        <section style={{ marginTop: '2.25rem', display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+          <h2 style={{ margin: 0, fontSize: '1.35rem' }}>{dict.similarPropertiesTitle}</h2>
+          <div className="property-grid">
+            {similarProperties.map((item) => (
+              <PropertyCard key={item.id} property={item} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <div style={{ marginTop: '2rem', marginBottom: '1.5rem' }}>
+        <RecentlyViewedShelf excludeId={property.id} compact />
       </div>
 
       {shareOpen ? (

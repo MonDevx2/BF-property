@@ -7,6 +7,7 @@ import {
   ArrowUp,
   Bell,
   Bookmark,
+  Briefcase,
   Building2,
   GitCompareArrows,
   Heart,
@@ -526,15 +527,18 @@ export function AppShell({
                 <Link href="/inquiries" className={styles.iconBtn} aria-label={dict.inquiriesTitle} title={dict.inquiriesTitle}>
                   <MessageSquare size={16} />
                 </Link>
+                <Link href="/crm" className={styles.iconBtn} aria-label={dict.navCrm} title={dict.navCrm} data-testid="nav-crm-icon">
+                  <Briefcase size={16} />
+                </Link>
                 <Link href="/favorites" className={styles.iconBtn} aria-label={dict.navFavorites} title={dict.navFavorites}>
                   <Heart size={17} />
                 </Link>
                 <Link href="/my-properties" className="btn btn-secondary btn-sm">
                   {dict.navMyProperties}
                 </Link>
-                <Link href="/profile" className="btn btn-primary btn-sm">
+                <Link href="/profile" className={`btn btn-primary btn-sm ${styles.profileBtn}`}>
                   <User size={15} />
-                  <span>{user.display_name}</span>
+                  <span className={styles.profileName}>{user.display_name}</span>
                 </Link>
                 <button
                   type="button"
@@ -585,6 +589,7 @@ export function AppShell({
             <Link href="/" onClick={() => setMobileOpen(false)}>{dict.navHome}</Link>
             <Link href="/properties" onClick={() => setMobileOpen(false)}>{dict.navProperties}</Link>
             <Link href="/agents" onClick={() => setMobileOpen(false)}>{dict.navAgents}</Link>
+            <Link href="/tools/financial" onClick={() => setMobileOpen(false)}>{dict.navFinancialTools}</Link>
             <Link href="/compare" onClick={() => setMobileOpen(false)}>{dict.compareTitle} ({compareItems.length})</Link>
             <Link href="/listings/new" onClick={() => setMobileOpen(false)}>{dict.navAddListing}</Link>
             {user ? (
@@ -597,6 +602,7 @@ export function AppShell({
                   {dict.navChat} {unreadChats > 0 ? `(${unreadChats})` : ''}
                 </Link>
                 <Link href="/inquiries" onClick={() => setMobileOpen(false)}>{dict.inquiriesTitle}</Link>
+                <Link href="/crm" onClick={() => setMobileOpen(false)}>{dict.navCrm}</Link>
                 <Link href="/favorites" onClick={() => setMobileOpen(false)}>{dict.navFavorites}</Link>
                 <Link href="/my-properties" onClick={() => setMobileOpen(false)}>{dict.navMyProperties}</Link>
                 <Link href="/profile" onClick={() => setMobileOpen(false)}>{dict.navProfile}</Link>
@@ -699,7 +705,9 @@ export function AppShell({
               <li><Link href="/properties?property_type=2">{dict.typeTownhouse}</Link></li>
               <li><Link href="/properties?property_type=3">{dict.typeCondo}</Link></li>
               <li><Link href="/properties?listing_intent=rent">{dict.intentRent}</Link></li>
+              <li><Link href="/tools/financial">{dict.navFinancialTools}</Link></li>
               <li><Link href="/agents">{dict.navAgents}</Link></li>
+              {user ? <li><Link href="/crm">{dict.navCrm}</Link></li> : null}
               <li><Link href="/compare">{dict.compareTitle}</Link></li>
               <li><Link href="/terms">{dict.footerTerms}</Link></li>
             </ul>
