@@ -2,24 +2,27 @@
 
 Modernized full-stack real estate platform running **100% locally** without Firebase or Facebook Login.
 
-- **คู่มือการใช้งานฉบับภาษาไทย (พร้อมภาพหน้าจอ)**: [docs/USER_MANUAL.md](docs/USER_MANUAL.md)
+- **คู่มือการใช้งานฉบับภาษาไทย (PDF)**: [docs/BF-property-Web-API-User-Manual-TH.pdf](docs/BF-property-Web-API-User-Manual-TH.pdf)
+- **คู่มือการใช้งานฉบับภาษาไทย (Markdown + ภาพหน้าจอ)**: [docs/USER_MANUAL.md](docs/USER_MANUAL.md)
+- **Assets**: All hero, property-type, province, and seeded listing visuals are **100% copyright-free synthetic architectural vector illustrations** (zero real/copyrighted photos).
 
 ![BF-property Web Preview](docs/screenshots/web_home.png)
 
 ## Architecture
 
-- **Backend API (`Backend/`)**: Rust (`axum 0.8`, `sqlx 0.8`, `tokio`, `utoipa` OpenAPI 3.1 / Swagger UI)
+- **Backend API (`Backend/`)**: Rust (`axum 0.8`, `sqlx 0.8`, `tokio`, `reqwest`, `utoipa` OpenAPI 3.1 / Swagger UI) with live **THB/USD/CNY** exchange rates (`open.er-api.com` primary, `frankfurter.dev` secondary, 600s cache TTL)
 - **Database**: PostgreSQL 17 (managed locally via Docker Compose)
 - **Authentication**: Native email/password registration stored in PostgreSQL (`users` table) using **Argon2id** hashing, **JWT** access tokens, and rotating opaque refresh tokens (zero Facebook/Google/Firebase OAuth dependency)
 - **Web GUI (`Frontend/`)**: Next.js 16 (App Router, SSR, TypeScript, Vanilla CSS design system, Vitest)
-- **Mobile App**: See `BF-property-Mobile` repository (`feat/flutter-v2-full-features`)
+- **Mobile App**: See `BF-property-Mobile` repository (`master` branch)
 
-## Git Branches
+## Git Branches & Tags
 
-- `master` — Original legacy React 17 + Firebase codebase (untouched)
+- `master` — **Current release**: integrated BF-property v2 (Rust API + PostgreSQL 17 + Next.js 16 SSR + Live FX + copyright-free illustrations + Thai PDF manual)
+- `v1-legacy` (tag) — Original legacy React 17 + Firebase codebase (backup snapshot)
 - `feat/rust-postgres-api` — Rust Axum + PostgreSQL 17 backend & Docker setup
 - `feat/nextjs-ssr-web` — Next.js 16 SSR web application & Vitest suite
-- `feat/modernize-v2` — Integrated full-stack branch combining API + Web
+- `feat/modernize-v2` — Feature branch merged into `master`
 
 ## Quick Start (Local Development)
 
@@ -80,7 +83,7 @@ cd Frontend && npm run typecheck && npm test && npm run build
 - `POST /uploads/images` (JPEG/PNG/WebP magic-byte validated, max 5 MB)
 - `GET /favorites`, `POST/DELETE /favorites/{property_id}`
 - `POST/GET /properties/{id}/inquiries`, `POST /subscriptions`
-- `GET /reference/provinces` (all 77 Thai provinces), `GET /reference/options`
+- `GET /reference/exchange-rates?refresh=true`, `GET /reference/provinces` (all 77 Thai provinces), `GET /reference/options`
 
 ## License
 

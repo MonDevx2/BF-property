@@ -29,9 +29,7 @@ async fn copy_seed_assets(seed_assets_dir: &Path, upload_dir: &Path) {
         let src = entry.path();
         if src.is_file() {
             let dst = target.join(entry.file_name());
-            if !dst.exists() {
-                let _ = tokio::fs::copy(&src, &dst).await;
-            }
+            let _ = tokio::fs::copy(&src, &dst).await;
         }
     }
 }
