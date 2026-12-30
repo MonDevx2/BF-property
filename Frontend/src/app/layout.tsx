@@ -1,16 +1,8 @@
 import type { Metadata } from 'next';
-import { Prompt } from 'next/font/google';
 import './globals.css';
 import { fetchCurrentUser, fetchExchangeRates, fetchSystemStatus, getPreferences } from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
 import { AppShell } from '@/components/AppShell';
-
-const promptFont = Prompt({
-  subsets: ['latin', 'thai'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-prompt',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   title: 'BF-property | Modern Real Estate Platform in Thailand',
@@ -27,7 +19,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const dict = getDictionary(locale);
 
   return (
-    <html lang={locale} data-theme={theme} className={promptFont.variable}>
+    <html lang={locale} data-theme={theme}>
       <body>
         {status.maintenance ? (
           <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '2rem', textAlign: 'center' }}>
