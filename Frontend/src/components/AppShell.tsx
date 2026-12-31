@@ -43,6 +43,7 @@ import type {
 import { getDictionary, type Dictionary } from '@/lib/i18n';
 import { DEFAULT_EXCHANGE_RATES, formatPrice, formatRatePill } from '@/lib/currency';
 import { apiProxy, authPost } from '@/lib/api-client';
+import { stopAlertsHere } from '@/lib/push-alerts';
 import { resolveImageUrl } from '@/lib/property-helpers';
 import { isStaff } from '@/lib/roles';
 import styles from './AppShell.module.css';
@@ -88,6 +89,7 @@ export function useApp() {
 }
 
 const COMPARE_KEY = 'bf_compare_items';
+const LOCALE_SENT_KEY = 'bf_locale_sent';
 
 export function AppShell({
   initialUser,
@@ -341,6 +343,7 @@ export function AppShell({
   );
 
   const handleSignOut = async () => {
+    await stopAlertsHere().catch(() => undefined);
     await authPost('logout');
     setUser(null);
     setUnreadNotifications(0);
@@ -349,6 +352,21 @@ export function AppShell({
     router.push('/');
     router.refresh();
   };
+
+  // Mails and push alerts are written on the server, so it has to know the language too
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const mark = `${userId}:${locale}`;
+    try {
+      if (localStorage.getItem(LOCALE_SENT_KEY) === mark) return;
+    } catch {
+      return;
+    }
+    apiProxy('users/me/locale', { method: 'PUT', body: JSON.stringify({ locale }) })
+      .then(() => localStorage.setItem(LOCALE_SENT_KEY, mark))
+      .catch(() => undefined);
+  }, [userId, locale]);
 
   const handleCookie = (accepted: boolean) => {
     try {
@@ -366,7 +384,7 @@ export function AppShell({
     try {
       await apiProxy('subscriptions', {
         method: 'POST',
-        body: JSON.stringify({ email: newsletterEmail.trim() }),
+        body: JSON.stringify({ email: newsletterEmail.trim(), locale }),
       });
       setNewsletterEmail('');
       setNewsletterState('done');

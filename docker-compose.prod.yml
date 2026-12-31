@@ -22,6 +22,7 @@ services:
       TRUST_PROXY: "true"
       CORS_ORIGINS: https://${DOMAIN:?set DOMAIN in .env.production}
       PUBLIC_BASE_URL: https://${DOMAIN}
+      SITE_URL: https://${DOMAIN}
       SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env.production}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_FROM: ${SMTP_FROM:?set SMTP_FROM in .env.production}

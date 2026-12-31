@@ -14,6 +14,8 @@ pub struct Config {
     pub upload_dir: PathBuf,
     pub seed_assets_dir: PathBuf,
     pub public_base_url: String,
+    /// Where people open the web app. Links in mails and push alerts start with it.
+    pub web_base_url: String,
     pub seed_demo_data: bool,
     pub rate_limit_per_minute: u64,
     pub auth_rate_limit_per_minute: u64,
@@ -31,6 +33,12 @@ pub struct Config {
     pub smtp_user: Option<String>,
     pub smtp_pass: Option<String>,
     pub smtp_from: String,
+    /// The key file of a Firebase project. Android and iOS only take push alerts through Firebase.
+    pub fcm_service_account_file: Option<PathBuf>,
+    /// The day of the weekly newsletter, 1 for Monday to 7 for Sunday. Off when not set.
+    pub newsletter_weekday: Option<u32>,
+    /// Set by tests only: a push service on this computer
+    pub push_test_host: Option<String>,
 }
 
 impl Config {
@@ -72,6 +80,11 @@ impl Config {
         );
         let public_base_url =
             env::var("PUBLIC_BASE_URL").unwrap_or_else(|_| format!("http://localhost:{api_port}"));
+        let web_base_url = env::var("SITE_URL")
+            .ok()
+            .map(|s| s.trim().trim_end_matches('/').to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "http://localhost:3000".to_string());
         let seed_demo_data = env::var("SEED_DEMO_DATA")
             .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(app_env == "development");
@@ -139,6 +152,7 @@ impl Config {
             upload_dir,
             seed_assets_dir,
             public_base_url,
+            web_base_url,
             seed_demo_data,
             rate_limit_per_minute,
             auth_rate_limit_per_minute,
@@ -154,6 +168,15 @@ impl Config {
             smtp_user,
             smtp_pass,
             smtp_from,
+            fcm_service_account_file: env::var("FCM_SERVICE_ACCOUNT_FILE")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .map(PathBuf::from),
+            newsletter_weekday: env::var("NEWSLETTER_WEEKDAY")
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .filter(|day| (1..=7).contains(day)),
+            push_test_host: None,
         }
     }
 
@@ -214,6 +237,7 @@ impl Config {
             upload_dir,
             seed_assets_dir: PathBuf::from("./seed_assets"),
             public_base_url: "http://localhost:8080".to_string(),
+            web_base_url: "http://localhost:3000".to_string(),
             seed_demo_data: false,
             rate_limit_per_minute: 1000,
             auth_rate_limit_per_minute: 1000,
@@ -230,6 +254,9 @@ impl Config {
             smtp_user: None,
             smtp_pass: None,
             smtp_from: "noreply@bf-property.local".to_string(),
+            fcm_service_account_file: None,
+            newsletter_weekday: None,
+            push_test_host: None,
         }
     }
 }

@@ -4,6 +4,7 @@ use crate::models::chat::{
     BlockedUserItem, ChatMessageDto, ChatReportItem, ChatRoomSummary, ChatRoomsListResponse,
 };
 use crate::services::chat_hub::ChatHub;
+use crate::services::notice::Notice;
 use crate::services::notification_service;
 use crate::services::property_service::escape_like_pattern;
 use crate::utils::upload::is_safe_upload_url;
@@ -571,25 +572,20 @@ pub async fn send_rich_message(
     )
     .await;
 
-    let link = format!("/chat?room={room_id}");
-    let notif_title = format!("New message from {sender_name}");
+    let notice = Notice::ChatMessage {
+        from: &sender_name,
+        preview: &preview,
+        room_id,
+    };
     if !hub.is_online(counterpart_id).await {
-        let _ = notification_service::create_notification(
-            pool,
-            counterpart_id,
-            "chat_message",
-            &notif_title,
-            &preview,
-            Some(&link),
-        )
-        .await;
+        notification_service::notify_or_log(pool, counterpart_id, &notice).await;
     } else {
         hub.send_to_user(
             counterpart_id,
             &ChatWsEvent::Notification {
-                title: notif_title,
-                body: preview,
-                link: Some(link),
+                title: notice.title(notification_service::lang_of(pool, counterpart_id).await),
+                body: preview.clone(),
+                link: Some(notice.link()),
             },
         )
         .await;
@@ -671,21 +667,12 @@ pub async fn update_viewing_card_status(
     } else {
         buyer_id
     };
-    let status_label = if status == "confirmed" {
-        "confirmed"
-    } else {
-        "declined"
+    let notice = Notice::ViewingCard {
+        confirmed: status == "confirmed",
+        details: &updated.body,
+        room_id,
     };
-    let link = format!("/chat?room={room_id}");
-    let _ = notification_service::create_notification(
-        pool,
-        counterpart_id,
-        "viewing_update",
-        &format!("Viewing appointment {status_label}"),
-        &updated.body,
-        Some(&link),
-    )
-    .await;
+    notification_service::notify_or_log(pool, counterpart_id, &notice).await;
 
     Ok(updated)
 }

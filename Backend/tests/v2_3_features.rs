@@ -421,7 +421,9 @@ async fn v2_3_rich_chat_blocks_reports_push_and_growth_features() {
         Some(&buyer_tok),
         Some(json!({
             "platform": "web",
-            "endpoint_or_token": "web-push://endpoint-buyer-12345"
+            "endpoint_or_token": "https://fcm.googleapis.com/fcm/send/buyer-12345",
+            "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+            "auth_secret": "BTBZMqHH6r4Tts7J_aSIgg"
         })),
     )
     .await;

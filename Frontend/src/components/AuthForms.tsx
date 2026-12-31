@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApp } from './AppShell';
-import { apiProxy, authPost } from '@/lib/api-client';
+import { apiProxy, authPost, ClientApiError } from '@/lib/api-client';
+import { takeFromHash } from '@/lib/mail-link';
 import type { ApiResponse, UserProfile } from '@/lib/types';
 
 function withNext(path: string, next: string): string {
@@ -168,20 +169,26 @@ export function SignUpForm({ next = '/' }: { next?: string }) {
 }
 
 export function ResetPasswordForm() {
-  const { dict, toast } = useApp();
-  const [step, setStep] = useState<'request' | 'confirm'>('request');
+  const { dict } = useApp();
+  const [step, setStep] = useState<'request' | 'sent' | 'new' | 'done'>('request');
   const [email, setEmail] = useState('');
   const [token, setToken] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // The link in the mail ends with #token=...
+  useEffect(() => {
+    const fromMail = takeFromHash('token');
+    if (!fromMail) return;
+    setToken(fromMail);
+    setStep('new');
+  }, []);
 
   const handleRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
-    setMessage('');
     try {
       const res = await apiProxy<ApiResponse<{ message: string; reset_token?: string }>>(
         'auth/forgot-password',
@@ -190,13 +197,11 @@ export function ResetPasswordForm() {
           body: JSON.stringify({ email: email.trim() }),
         }
       );
-      setMessage(res.data.message);
-      if (res.data.reset_token) {
-        setToken(res.data.reset_token);
-      }
-      setStep('confirm');
+      // Only a developer's computer without a mail server answers with the token itself
+      setToken(res.data.reset_token ?? '');
+      setStep(res.data.reset_token ? 'new' : 'sent');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Request failed');
+      setError(err instanceof Error ? err.message : dict.contactError);
     } finally {
       setLoading(false);
     }
@@ -209,12 +214,16 @@ export function ResetPasswordForm() {
     try {
       await apiProxy('auth/reset-password', {
         method: 'POST',
-        body: JSON.stringify({ token: token.trim(), new_password: newPassword }),
+        body: JSON.stringify({ token, new_password: newPassword }),
       });
-      toast('Password reset successfully', 'success');
-      setMessage('Password reset successfully. You can now sign in.');
+      setStep('done');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Reset failed');
+      if (err instanceof ClientApiError && err.status === 400) {
+        setError(dict.linkInvalid);
+        setStep('request');
+      } else {
+        setError(err instanceof Error ? err.message : dict.contactError);
+      }
     } finally {
       setLoading(false);
     }
@@ -225,12 +234,13 @@ export function ResetPasswordForm() {
       <div>
         <h1 style={{ margin: 0, fontSize: '1.45rem' }}>{dict.resetPasswordTitle}</h1>
         <p style={{ margin: '0.3rem 0 0', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-          {dict.resetPasswordSubtitle}
+          {step === 'new' ? dict.resetPasswordNewSubtitle : dict.resetPasswordSubtitle}
         </p>
       </div>
 
-      {message ? <div className="alert alert-success">{message}</div> : null}
       {error ? <div className="alert alert-error">{error}</div> : null}
+      {step === 'sent' ? <div className="alert alert-success">{dict.resetPasswordSent}</div> : null}
+      {step === 'done' ? <div className="alert alert-success">{dict.resetPasswordDone}</div> : null}
 
       {step === 'request' ? (
         <form onSubmit={handleRequest} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
@@ -242,21 +252,18 @@ export function ResetPasswordForm() {
             {loading ? dict.loading : dict.confirm}
           </button>
         </form>
-      ) : (
+      ) : null}
+      {step === 'new' ? (
         <form onSubmit={handleReset} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
           <label className="field">
-            <span className="field-label">Reset Token</span>
-            <input type="text" required className="input" value={token} onChange={(e) => setToken(e.target.value)} />
-          </label>
-          <label className="field">
             <span className="field-label">{dict.newPassword}</span>
-            <input type="password" required minLength={8} className="input" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+            <input type="password" required minLength={8} autoComplete="new-password" className="input" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
           </label>
           <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
             {loading ? dict.loading : dict.saveChanges}
           </button>
         </form>
-      )}
+      ) : null}
 
       <Link href="/auth/signin" style={{ textAlign: 'center', fontSize: '0.88rem', color: 'var(--primary)' }}>
         {dict.navSignIn}

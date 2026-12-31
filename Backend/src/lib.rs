@@ -240,6 +240,14 @@ pub fn build_router(state: AppState) -> Router {
             post(handlers::alerts::register_push_device),
         )
         .route("/subscriptions", post(handlers::subscriptions::subscribe))
+        .route(
+            "/subscriptions/confirm",
+            post(handlers::subscriptions::confirm),
+        )
+        .route(
+            "/subscriptions/unsubscribe",
+            post(handlers::subscriptions::unsubscribe),
+        )
         .layer(from_fn_with_state(write_limiter, rate_limit_middleware));
 
     let api_v1 = Router::new()
@@ -361,7 +369,12 @@ pub fn build_router(state: AppState) -> Router {
             "/saved-searches/{id}",
             delete(handlers::alerts::delete_saved_search),
         )
+        .route("/users/me/locale", put(handlers::users::update_locale))
         .route("/notifications", get(handlers::alerts::list_notifications))
+        .route(
+            "/notifications/push-config",
+            get(handlers::alerts::push_config),
+        )
         .route(
             "/notifications/devices",
             get(handlers::alerts::list_push_devices),

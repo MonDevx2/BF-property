@@ -8,6 +8,7 @@ use crate::error::{AppError, AppResult};
 use crate::models::role;
 use crate::models::report::{AdminReportItem, PropertyReport};
 use crate::services::audit_service::{self, SecurityAuditLog};
+use crate::services::notice::Notice;
 use crate::services::property_service::escape_like_pattern;
 use crate::services::{notification_service, property_service, review_service};
 use serde_json::json;
@@ -277,15 +278,11 @@ pub async fn set_property_verified(
         updated.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
 
     if is_verified {
-        let _ = notification_service::create_notification(
-            pool,
-            owner_id,
-            "property_verified",
-            &format!("Listing verified: {name}"),
-            "Your property has been reviewed and awarded the Verified badge.",
-            Some(&format!("/properties/{slug}")),
-        )
-        .await;
+        let notice = Notice::ListingVerified {
+            listing: &name,
+            slug: &slug,
+        };
+        notification_service::notify_or_log(pool, owner_id, &notice).await;
     }
 
     audit_service::log_security_event(

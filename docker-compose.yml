@@ -63,10 +63,14 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-noreply@bf-property.local}
+      SITE_URL: ${SITE_URL:-http://localhost:3000}
+      NEWSLETTER_WEEKDAY: ${NEWSLETTER_WEEKDAY:-}
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
     ports:
       - "${API_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
     volumes:
       - api_uploads:/app/uploads
+      - ./deploy/keys:/keys:ro
 
   web:
     build:

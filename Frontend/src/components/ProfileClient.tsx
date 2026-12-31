@@ -46,11 +46,12 @@ export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
         'auth/request-email-verification',
         { method: 'POST' }
       );
-      setShowVerifyBox(true);
+      // Only a developer's computer without a mail server answers with the token itself
       if (res.data.verification_token) {
+        setShowVerifyBox(true);
         setVerifyToken(res.data.verification_token);
       }
-      toast(res.data.message, 'info');
+      toast(dict.verifyEmailSent, 'info');
     } catch {
       toast(dict.contactError, 'error');
     } finally {

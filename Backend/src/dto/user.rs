@@ -19,3 +19,9 @@ pub struct UpdateProfileRequest {
     #[validate(length(max = 80, message = "License number must be at most 80 characters"))]
     pub license_no: Option<String>,
 }
+
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct UpdateLocaleRequest {
+    /// th, en or zh: the language of mails and push alerts
+    pub locale: String,
+}

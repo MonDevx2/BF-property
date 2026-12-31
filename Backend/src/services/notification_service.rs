@@ -1,34 +1,77 @@
+use crate::config::Config;
 use crate::dto::alert::CreateSavedSearchRequest;
 use crate::error::{AppError, AppResult};
 use crate::models::alert::{NotificationItem, NotificationsResponse, SavedSearch};
 use crate::models::property::PropertyDto;
+use crate::services::notice::{Lang, Notice};
+use crate::services::push_service;
 use crate::utils::mailer::Mailer;
+use crate::utils::web_push;
 use sqlx::PgPool;
+use std::collections::HashSet;
 use uuid::Uuid;
 
-pub async fn create_notification(
-    pool: &PgPool,
-    user_id: Uuid,
-    kind: &str,
-    title: &str,
-    body: &str,
-    link: Option<&str>,
-) -> AppResult<NotificationItem> {
-    let item: NotificationItem = sqlx::query_as(
-        r#"
-        INSERT INTO notifications (user_id, kind, title, body, link)
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING id, user_id, kind, title, body, link, is_read, created_at
-        "#,
+/// Where a person reads mail, and in which language
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct Reader {
+    pub email: String,
+    locale: String,
+}
+
+impl Reader {
+    pub fn lang(&self) -> Lang {
+        Lang::of(&self.locale)
+    }
+}
+
+pub async fn lang_of(pool: &PgPool, user_id: Uuid) -> Lang {
+    let locale: Result<String, _> = sqlx::query_scalar("SELECT locale FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(pool)
+        .await;
+    Lang::of(locale.as_deref().unwrap_or("th"))
+}
+
+/// Writes a notification in the reader's own language. The push worker sends it on to their phone
+/// and browser. Returns the reader, for callers that also send a mail.
+pub async fn notify(pool: &PgPool, user_id: Uuid, notice: &Notice<'_>) -> AppResult<Reader> {
+    let reader: Reader = sqlx::query_as("SELECT email, locale FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound("User not found".to_string()))?;
+    let lang = reader.lang();
+    sqlx::query(
+        "INSERT INTO notifications (user_id, kind, title, body, link) VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(user_id)
-    .bind(kind)
-    .bind(title)
-    .bind(body)
-    .bind(link)
-    .fetch_one(pool)
+    .bind(notice.kind())
+    .bind(notice.title(lang))
+    .bind(notice.body(lang))
+    .bind(notice.link())
+    .execute(pool)
     .await?;
-    Ok(item)
+    Ok(reader)
+}
+
+/// For places that go on when the notification could not be written
+pub async fn notify_or_log(pool: &PgPool, user_id: Uuid, notice: &Notice<'_>) -> Option<Reader> {
+    notify(pool, user_id, notice)
+        .await
+        .inspect_err(|e| tracing::error!(error = %e, kind = notice.kind(), "Could not notify"))
+        .ok()
+}
+
+pub async fn set_locale(pool: &PgPool, user_id: Uuid, locale: &str) -> AppResult<()> {
+    if !matches!(locale, "th" | "en" | "zh") {
+        return Err(AppError::Validation("locale must be th, en or zh".to_string(), None));
+    }
+    sqlx::query("UPDATE users SET locale = $1 WHERE id = $2")
+        .bind(locale)
+        .bind(user_id)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 pub async fn list_notifications(pool: &PgPool, user_id: Uuid) -> AppResult<NotificationsResponse> {
@@ -230,93 +273,86 @@ fn filter_matches(filters: &serde_json::Value, p: &PropertyDto) -> bool {
 
 pub async fn notify_matching_saved_searches(pool: &PgPool, mailer: &Mailer, prop: &PropertyDto) {
     #[derive(sqlx::FromRow)]
-    struct SavedSearchMatchRow {
+    struct Row {
+        id: Uuid,
         user_id: Uuid,
         name: String,
         filters: serde_json::Value,
         notify_email: bool,
-        email: String,
     }
 
-    let rows: Result<Vec<SavedSearchMatchRow>, _> = sqlx::query_as(
-        r#"
-        SELECT ss.user_id, ss.name, ss.filters, ss.notify_email, u.email
-        FROM saved_searches ss
-        JOIN users u ON u.id = ss.user_id
-        WHERE ss.user_id != $1
-        LIMIT 500
-        "#,
-    )
-    .bind(prop.owner_id)
-    .fetch_all(pool)
-    .await;
-
-    let Ok(searches) = rows else {
-        return;
-    };
-
-    let link = format!("/properties/{}", prop.slug);
-    for s in searches {
-        if !filter_matches(&s.filters, prop) {
-            continue;
-        }
-        let title = format!("New match for \"{}\"", s.name);
-        let body = format!(
-            "{} in {} ({} THB) matches your saved search.",
-            prop.name, prop.province, prop.price
-        );
-        let _ = create_notification(
-            pool,
-            s.user_id,
-            "saved_search_match",
-            &title,
-            &body,
-            Some(&link),
+    let mut told: HashSet<Uuid> = HashSet::new();
+    let mut last = Uuid::nil();
+    loop {
+        let page: Result<Vec<Row>, _> = sqlx::query_as(
+            r#"
+            SELECT id, user_id, name, filters, notify_email
+            FROM saved_searches
+            WHERE id > $1 AND user_id <> $2
+            ORDER BY id
+            LIMIT 500
+            "#,
         )
+        .bind(last)
+        .bind(prop.owner_id)
+        .fetch_all(pool)
         .await;
-        if s.notify_email {
-            mailer
-                .send_email(&s.email, &format!("BF-property: {title}"), &body)
-                .await;
+        let page = match page {
+            Ok(page) => page,
+            Err(e) => {
+                tracing::error!(error = %e, "Could not read the saved searches");
+                return;
+            }
+        };
+        let Some(newest) = page.last() else { return };
+        last = newest.id;
+        for s in &page {
+            // Several searches of one person can match the same listing. They hear about it once.
+            if told.contains(&s.user_id) || !filter_matches(&s.filters, prop) {
+                continue;
+            }
+            told.insert(s.user_id);
+            let notice = Notice::SavedSearch {
+                search: &s.name,
+                listing: &prop.name,
+                province: &prop.province,
+                price: prop.price,
+                slug: &prop.slug,
+            };
+            if let Some(reader) = notify_or_log(pool, s.user_id, &notice).await {
+                if s.notify_email {
+                    mailer.send_notice(&reader.email, reader.lang(), &notice);
+                }
+            }
         }
     }
 }
 
 pub async fn notify_price_drop(pool: &PgPool, mailer: &Mailer, prop: &PropertyDto, old_price: i64) {
-    let rows: Result<Vec<(Uuid, String)>, _> = sqlx::query_as(
-        r#"
-        SELECT f.user_id, u.email
-        FROM favorites f
-        JOIN users u ON u.id = f.user_id
-        WHERE f.property_id = $1 AND f.user_id != $2
-        "#,
+    let fans: Result<Vec<Uuid>, _> = sqlx::query_scalar(
+        "SELECT user_id FROM favorites WHERE property_id = $1 AND user_id <> $2",
     )
     .bind(prop.id)
     .bind(prop.owner_id)
     .fetch_all(pool)
     .await;
-
-    let Ok(users) = rows else {
-        return;
+    let notice = Notice::PriceDrop {
+        listing: &prop.name,
+        old_price,
+        price: prop.price,
+        slug: &prop.slug,
     };
-
-    let link = format!("/properties/{}", prop.slug);
-    let title = format!("Price dropped: {}", prop.name);
-    let body = format!(
-        "Good news! {} dropped from {} THB to {} THB.",
-        prop.name, old_price, prop.price
-    );
-
-    for (uid, email) in users {
-        let _ = create_notification(pool, uid, "price_drop", &title, &body, Some(&link)).await;
-        mailer
-            .send_email(&email, &format!("BF-property: {title}"), &body)
-            .await;
+    for user_id in fans.unwrap_or_default() {
+        if let Some(reader) = notify_or_log(pool, user_id, &notice).await {
+            mailer.send_notice(&reader.email, reader.lang(), &notice);
+        }
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn register_push_device(
     pool: &PgPool,
+    config: &Config,
     user_id: Uuid,
     platform: &str,
     endpoint_or_token: &str,
@@ -338,6 +374,26 @@ pub async fn register_push_device(
             None,
         ));
     }
+
+    // An address that nothing can be sent to must fail here, while the person is still looking
+    let reachable = if plat == "web" {
+        push_service::is_push_service(endpoint, config.push_test_host.as_deref())
+            && web_push::valid_keys(p256dh.unwrap_or_default(), auth_secret.unwrap_or_default())
+    } else {
+        config.fcm_service_account_file.is_some()
+    };
+    if !reachable {
+        return Err(AppError::Validation(
+            "This server cannot send alerts to this device".to_string(),
+            None,
+        ));
+    }
+    // One browser or phone belongs to whoever signed in on it last
+    sqlx::query("DELETE FROM push_subscriptions WHERE endpoint_or_token = $1 AND user_id <> $2")
+        .bind(endpoint)
+        .bind(user_id)
+        .execute(pool)
+        .await?;
 
     let count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM push_subscriptions WHERE user_id = $1 AND endpoint_or_token != $2",

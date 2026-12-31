@@ -1,12 +1,13 @@
 use crate::dto::common::ApiResponse;
-use crate::dto::user::UpdateProfileRequest;
+use crate::dto::user::{UpdateLocaleRequest, UpdateProfileRequest};
 use crate::error::{AppError, AppResult};
 use crate::middleware::auth::AuthUser;
 use crate::models::user::UserProfile;
-use crate::services::user_service;
+use crate::services::{notification_service, user_service};
 use crate::utils::upload::save_image_bytes;
 use crate::AppState;
 use axum::extract::{Multipart, State};
+use axum::http::StatusCode;
 use axum::Json;
 use validator::Validate;
 
@@ -41,6 +42,23 @@ pub async fn update_me(
     req.validate().map_err(AppError::from_validation_errors)?;
     let profile = user_service::update_profile(&state.pool, user.id, req).await?;
     Ok(Json(ApiResponse::new(profile)))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/users/me/locale",
+    tag = "Users",
+    security(("bearer_auth" = [])),
+    request_body = UpdateLocaleRequest,
+    responses((status = 204, description = "Language of mails and push alerts saved"))
+)]
+pub async fn update_locale(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(req): Json<UpdateLocaleRequest>,
+) -> AppResult<StatusCode> {
+    notification_service::set_locale(&state.pool, user.id, &req.locale).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(

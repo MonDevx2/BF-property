@@ -4,6 +4,7 @@ use crate::error::{AppError, AppResult};
 use crate::middleware::auth::AuthUser;
 use crate::models::agency::{AdminRoleApplicationItem, RoleApplication};
 use crate::models::role;
+use crate::services::notice::Notice;
 use crate::services::{audit_service, notification_service};
 use serde_json::json;
 use sqlx::{PgConnection, PgPool};
@@ -342,20 +343,11 @@ pub async fn decide_application(
     }
     tx.commit().await?;
 
-    let (kind, title) = if req.approve {
-        ("role_approved", "Your application was approved")
-    } else {
-        ("role_rejected", "Your application was turned down")
+    let notice = Notice::RoleDecided {
+        approved: req.approve,
+        note,
     };
-    let _ = notification_service::create_notification(
-        pool,
-        user_id,
-        kind,
-        title,
-        note.unwrap_or("Your new tools are ready to use."),
-        Some("/profile"),
-    )
-    .await;
+    notification_service::notify_or_log(pool, user_id, &notice).await;
     audit_service::log_security_event(
         pool,
         Some(admin.id),

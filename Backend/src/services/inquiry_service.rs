@@ -1,10 +1,11 @@
 use crate::dto::inquiry::{CreateInquiryReplyRequest, CreateInquiryRequest};
 use crate::error::{AppError, AppResult};
 use crate::models::inquiry::{
-    ContactInquiry, InquiryReply, InquiryThreadSummary, MyInquiriesResponse, Subscription,
+    ContactInquiry, InquiryReply, InquiryThreadSummary, MyInquiriesResponse,
 };
+use crate::services::notice::{Lang, Notice};
 use crate::services::notification_service;
-use crate::utils::mailer::Mailer;
+use crate::utils::mailer::{Letter, Mailer};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -15,14 +16,14 @@ pub async fn create_inquiry(
     sender_user_id: Option<Uuid>,
     req: CreateInquiryRequest,
 ) -> AppResult<ContactInquiry> {
-    let prop: Option<(Uuid, String, String, String, bool)> = sqlx::query_as(
-        "SELECT owner_id, slug, name, contact_email, is_public FROM properties WHERE id = $1",
+    let prop: Option<(Uuid, String, String, bool)> = sqlx::query_as(
+        "SELECT owner_id, name, contact_email, is_public FROM properties WHERE id = $1",
     )
     .bind(property_id)
     .fetch_optional(pool)
     .await?;
 
-    let (owner_id, prop_slug, prop_name, owner_email, is_public) =
+    let (owner_id, prop_name, owner_email, is_public) =
         prop.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
     if !is_public {
         return Err(AppError::NotFound("Property not found".to_string()));
@@ -58,36 +59,34 @@ pub async fn create_inquiry(
     .fetch_one(pool)
     .await?;
 
-    let viewing_line = match (inquiry.preferred_date, inquiry.preferred_time.as_deref()) {
-        (Some(d), Some(t)) => format!("Preferred viewing: {d} at {t}\n"),
-        (Some(d), None) => format!("Preferred viewing date: {d}\n"),
-        _ => String::new(),
+    let notice = Notice::NewInquiry {
+        listing: &prop_name,
+        from: &inquiry.name,
     };
-    let body = format!(
-        "Your listing \"{prop_name}\" received a new inquiry!\n\n\
-        Name: {}\nEmail: {}\nPhone: {}\n{viewing_line}Message: {}\n",
-        inquiry.name, inquiry.email, inquiry.phone, inquiry.message
+    let owner = notification_service::notify_or_log(pool, owner_id, &notice).await;
+    let lang = owner.map_or(Lang::Th, |o| o.lang());
+    let mut details = vec![
+        format!("{}: {}", lang.pick("ชื่อ", "Name"), inquiry.name),
+        format!("{}: {}", lang.pick("อีเมล", "Email"), inquiry.email),
+        format!("{}: {}", lang.pick("โทร", "Phone"), inquiry.phone),
+    ];
+    if let Some(date) = inquiry.preferred_date {
+        let time = inquiry.preferred_time.as_deref().unwrap_or_default();
+        let label = lang.pick("อยากนัดดู", "Preferred viewing");
+        details.push(format!("{label}: {date} {time}").trim_end().to_string());
+    }
+    if !inquiry.message.is_empty() {
+        details.push(format!("{}: {}", lang.pick("ข้อความ", "Message"), inquiry.message));
+    }
+    mailer.send_soon(
+        &owner_email,
+        Letter {
+            subject: format!("BF-property: {}", notice.title(lang)),
+            paragraphs: vec![notice.body(lang), details.join("\n")],
+            button: Some((notice.action(lang).to_string(), notice.link())),
+            ..Letter::default()
+        },
     );
-    mailer
-        .send_email(
-            &owner_email,
-            &format!("BF-property: New inquiry for {prop_name}"),
-            &body,
-        )
-        .await;
-
-    let _ = notification_service::create_notification(
-        pool,
-        owner_id,
-        "new_inquiry",
-        &format!("New inquiry on {prop_name}"),
-        &format!(
-            "{} sent an inquiry regarding /properties/{prop_slug}",
-            inquiry.name
-        ),
-        Some("/inquiries"),
-    )
-    .await;
 
     Ok(inquiry)
 }
@@ -317,24 +316,29 @@ pub async fn add_reply(
     } else {
         (Some(access.owner_id), access.owner_email.clone())
     };
-    let title = format!("New reply on {}", access.property_name);
-    let body = format!("{display_name}: {}", reply.message);
-    if let Some(uid) = target_user_id {
-        let _ = notification_service::create_notification(
-            pool,
-            uid,
-            "inquiry_reply",
-            &title,
-            &body,
-            Some("/inquiries"),
-        )
-        .await;
-    }
-    mailer
-        .send_email(&target_email, &format!("BF-property: {title}"), &body)
-        .await;
+    let notice = Notice::InquiryReply {
+        listing: &access.property_name,
+        from: &display_name,
+        message: &reply.message,
+    };
+    tell_by_mail_too(pool, mailer, target_user_id, &target_email, &notice).await;
 
     Ok(reply)
+}
+
+/// A guest without an account gets the mail only, in Thai.
+async fn tell_by_mail_too(
+    pool: &PgPool,
+    mailer: &Mailer,
+    user_id: Option<Uuid>,
+    email: &str,
+    notice: &Notice<'_>,
+) {
+    let reader = match user_id {
+        Some(id) => notification_service::notify_or_log(pool, id, notice).await,
+        None => None,
+    };
+    mailer.send_notice(email, reader.map_or(Lang::Th, |r| r.lang()), notice);
 }
 
 pub async fn update_appointment_status(
@@ -377,45 +381,18 @@ pub async fn update_appointment_status(
     .fetch_one(pool)
     .await?;
 
-    let title = format!("Viewing {normalized}: {}", access.property_name);
-    let body = format!(
-        "Your viewing request for {} has been marked as {normalized}.",
-        access.property_name
-    );
-    if let Some(buyer_id) = access.sender_user_id {
-        let _ = notification_service::create_notification(
-            pool,
-            buyer_id,
-            "appointment_update",
-            &title,
-            &body,
-            Some("/inquiries"),
-        )
-        .await;
-    }
-    mailer
-        .send_email(
-            &access.sender_email,
-            &format!("BF-property: {title}"),
-            &body,
-        )
-        .await;
+    let notice = Notice::Appointment {
+        listing: &access.property_name,
+        status: &normalized,
+    };
+    tell_by_mail_too(
+        pool,
+        mailer,
+        access.sender_user_id,
+        &access.sender_email,
+        &notice,
+    )
+    .await;
 
     Ok(updated)
-}
-
-pub async fn subscribe_email(pool: &PgPool, email: &str) -> AppResult<Subscription> {
-    let normalized = email.trim().to_ascii_lowercase();
-    let sub: Subscription = sqlx::query_as(
-        r#"
-        INSERT INTO subscriptions (email) VALUES ($1)
-        ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
-        RETURNING id, email, subscribed_at
-        "#,
-    )
-    .bind(&normalized)
-    .fetch_one(pool)
-    .await?;
-
-    Ok(sub)
 }

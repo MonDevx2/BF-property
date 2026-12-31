@@ -30,7 +30,7 @@ function kindIcon(kind: string) {
   }
 }
 
-/** The server writes these in English, so the title comes from the reader's language. */
+/** The page's own language wins over the one the server wrote the alert in. */
 function kindTitle(kind: string, dict: Dictionary): string | undefined {
   return {
     listing_approved: dict.notifListingApproved,

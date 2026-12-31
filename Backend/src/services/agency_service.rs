@@ -2,6 +2,7 @@ use crate::error::{AppError, AppResult};
 use crate::middleware::auth::AuthUser;
 use crate::models::agency::{AgencyInvitation, AgencyMember, AgencyResponse, TeamLead};
 use crate::models::role;
+use crate::services::notice::Notice;
 use crate::services::{audit_service, crm_service, notification_service};
 use serde_json::json;
 use sqlx::PgPool;
@@ -134,15 +135,10 @@ pub async fn invite(pool: &PgPool, user: &AuthUser, email: &str) -> AppResult<()
             "This agent was already invited".to_string(),
         ));
     }
-    let _ = notification_service::create_notification(
-        pool,
-        target,
-        "agency_invitation",
-        &format!("Invitation from {agency_name}"),
-        &agency_name,
-        Some("/agency"),
-    )
-    .await;
+    let notice = Notice::AgencyInvitation {
+        agency: &agency_name,
+    };
+    notification_service::notify_or_log(pool, target, &notice).await;
     Ok(())
 }
 
@@ -267,15 +263,10 @@ pub async fn transfer_lead(
         AppError::NotFound("Lead or team member not found in your agency".to_string())
     })?;
 
-    let _ = notification_service::create_notification(
-        pool,
-        to_user_id,
-        "lead_transferred",
-        &format!("New customer: {contact_name}"),
-        &contact_name,
-        Some("/crm"),
-    )
-    .await;
+    let notice = Notice::LeadTransferred {
+        contact: &contact_name,
+    };
+    notification_service::notify_or_log(pool, to_user_id, &notice).await;
     audit_service::log_security_event(
         pool,
         Some(user.id),
