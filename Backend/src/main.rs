@@ -1,6 +1,7 @@
 use bf_property_api::config::Config;
 use bf_property_api::services::hotel_booking_service;
 use bf_property_api::services::hotel_client::HotelClient;
+use bf_property_api::services::role_service;
 use bf_property_api::utils::mailer::Mailer;
 use bf_property_api::{build_router, db, AppState};
 use std::net::SocketAddr;
@@ -34,6 +35,25 @@ async fn main() {
     db::run_migrations(&pool)
         .await
         .expect("Failed to run PostgreSQL migrations");
+
+    // bf-property-api make-admin someone@example.com
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(command) = args.first() {
+        let done = match (command.as_str(), args.get(1)) {
+            ("make-admin", Some(email)) => role_service::make_admin(&pool, email)
+                .await
+                .map(|()| println!("{email} is an admin now. They need to sign in again.")),
+            _ => {
+                eprintln!("Usage: bf-property-api [make-admin EMAIL]");
+                std::process::exit(2);
+            }
+        };
+        if let Err(e) = done {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
 
     if config.seed_demo_data {
         db::seed_demo_data(&pool, &config.seed_assets_dir, &config.upload_dir).await;

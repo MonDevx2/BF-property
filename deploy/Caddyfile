@@ -1,0 +1,15 @@
+# One address for the web and the API. DOMAIN comes from .env.production.
+{$DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+
+	# The mobile app, and the browser's chat connection
+	@api path /api/v1/* /uploads/*
+	handle @api {
+		reverse_proxy api:8080
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}

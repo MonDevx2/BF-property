@@ -130,6 +130,15 @@ cd Frontend && npm ci && npm run dev   # หรือ make web  (เปิดอ
 | Health check | `http://localhost:8080/health/ready` |
 | Mailpit | `http://localhost:8025` |
 
+### เปิดใช้จริงบนเซิร์ฟเวอร์
+
+```bash
+scripts/server.sh init your-domain.com   # สร้าง .env.production พร้อมค่าลับใหม่ แล้วเติมค่า SMTP
+scripts/server.sh up                     # เปิดทั้งระบบพร้อม HTTPS และการสำรองข้อมูลทุกคืน
+```
+
+ขั้นตอนเต็มอยู่ใน [docs/DEPLOY.md](docs/DEPLOY.md)
+
 ### บัญชีทดสอบ
 
 | อีเมล | รหัสผ่าน | บทบาท |
@@ -161,6 +170,8 @@ cd Frontend && npm ci && npm run dev   # หรือ make web  (เปิดอ
 | `HOTEL_IMAGE_ORIGINS` | `https://images.unsplash.com` | เว็บที่เก็บรูปห้องของโรงแรม คั่นด้วยเว้นวรรค มีผลตอน build เว็บ |
 | `UPLOAD_DIR` | `./uploads` | โฟลเดอร์เก็บรูปที่อัปโหลด |
 | `SMTP_HOST` / `SMTP_PORT` | *(ว่าง)* / `1025` | เซิร์ฟเวอร์ส่งอีเมล (ใช้ Mailpit ตอนพัฒนา) |
+| `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | *(ว่าง)* / *(ว่าง)* / `noreply@bf-property.local` | บัญชีของผู้ให้บริการส่งอีเมล และที่อยู่ผู้ส่ง |
+| `SITE_URL` | `http://localhost:3000` | ที่อยู่เว็บที่คนพิมพ์เข้า ใช้ใน sitemap การ์ดแชร์ และ QR ของโบรชัวร์ |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | ที่อยู่ API ฝั่งเบราว์เซอร์ |
 | `API_INTERNAL_URL` | `http://localhost:8080/api/v1` | ที่อยู่ API สำหรับ SSR และ BFF |
 
@@ -228,7 +239,7 @@ npm audit --audit-level=moderate && npm run typecheck && npm test && npm run bui
 
 ไฟล์ใน Release: API สำหรับ Linux x64, เว็บแบบ standalone (รันด้วย `node server.js`) และเอกสาร PDF
 
-ถ้ามีเซิร์ฟเวอร์จริง ให้ตั้ง repository variable ชื่อ `API_URL` เว็บใน Release จะใช้ค่านี้แทน `http://localhost:8080` และต้องเพิ่มที่อยู่เดียวกันใน Content-Security-Policy ที่ `Frontend/next.config.ts` ด้วย
+ถ้าจะใช้เว็บจาก Release กับเซิร์ฟเวอร์จริง ให้ตั้ง repository variable ชื่อ `API_URL` ก่อน เว็บใน Release จะใช้ค่านี้แทน `http://localhost:8080` และตอนรันให้ตั้ง `API_INTERNAL_URL` กับ `SITE_URL` ด้วย ถ้าใช้ Docker ให้ทำตาม [docs/DEPLOY.md](docs/DEPLOY.md) แทน
 
 ## เอกสารประกอบ
 
@@ -236,6 +247,7 @@ npm audit --audit-level=moderate && npm run typecheck && npm test && npm run bui
 | :--- | :--- | :--- |
 | ภาพรวมโปรเจค | [README.md](README.md) | [BF-property-README-TH.pdf](docs/BF-property-README-TH.pdf) |
 | คู่มือผู้ใช้ | [USER_MANUAL.md](docs/USER_MANUAL.md) | [BF-property-Web-User-Manual-TH.pdf](docs/BF-property-Web-User-Manual-TH.pdf) |
+| เปิดใช้จริง สำรอง และกู้คืน | [DEPLOY.md](docs/DEPLOY.md) | — |
 | เอกสารเทคนิค | [TECHNICAL_DOCS.md](docs/TECHNICAL_DOCS.md) | [BF-property-Web-API-Technical-Docs-TH.pdf](docs/BF-property-Web-API-Technical-Docs-TH.pdf) |
 | รายงานความปลอดภัย | [SECURITY_PENTEST_REPORT.md](docs/SECURITY_PENTEST_REPORT.md) | — |
 | API แบบโต้ตอบ | Swagger UI | `http://localhost:8080/docs` |

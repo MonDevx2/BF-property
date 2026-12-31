@@ -1,11 +1,12 @@
 import type { MetadataRoute } from 'next';
 import { API_INTERNAL_BASE } from '@/lib/api-server';
+import { getSiteUrl } from '@/lib/site-url';
 import type { PaginatedResponse, Property } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
+  const baseUrl = getSiteUrl();
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${baseUrl}/`, changeFrequency: 'daily', priority: 1.0 },
     { url: `${baseUrl}/properties`, changeFrequency: 'hourly', priority: 0.9 },
