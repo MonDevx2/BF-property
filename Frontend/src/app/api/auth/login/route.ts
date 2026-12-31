@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIpHeaders } from '@/lib/client-ip';
 import { API_INTERNAL_BASE, setAuthCookies, verifyCsrfOrigin } from '@/lib/bff-helpers';
 
 export async function POST(req: NextRequest) {
@@ -11,7 +12,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const r = await fetch(`${API_INTERNAL_BASE}/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...clientIpHeaders(req.headers) },
     body: JSON.stringify(body),
     cache: 'no-store',
   });

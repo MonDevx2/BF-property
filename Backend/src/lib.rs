@@ -73,17 +73,20 @@ pub fn build_router(state: AppState) -> Router {
         state.config.auth_rate_limit_per_minute,
         Duration::from_secs(60),
         state.config.trust_proxy,
-    );
+    )
+    .with_web_proxy_secret(state.config.web_proxy_secret.as_deref());
     let write_limiter = RateLimiter::with_proxy_trust(
         state.config.write_rate_limit_per_minute,
         Duration::from_secs(60),
         state.config.trust_proxy,
-    );
+    )
+    .with_web_proxy_secret(state.config.web_proxy_secret.as_deref());
     let global_limiter = RateLimiter::with_proxy_trust(
         state.config.rate_limit_per_minute,
         Duration::from_secs(60),
         state.config.trust_proxy,
-    );
+    )
+    .with_web_proxy_secret(state.config.web_proxy_secret.as_deref());
 
     let auth_routes = Router::new()
         .route("/register", post(handlers::auth::register))

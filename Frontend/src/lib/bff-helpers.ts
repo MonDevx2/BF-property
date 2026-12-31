@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIpHeaders } from './client-ip';
 
 export const API_INTERNAL_BASE = (
   process.env.API_INTERNAL_URL || 'http://localhost:8080/api/v1'
@@ -141,7 +142,7 @@ export async function tryRefreshToken(req: NextRequest): Promise<{
   try {
     const r = await fetch(`${API_INTERNAL_BASE}/auth/refresh`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...clientIpHeaders(req.headers) },
       body: JSON.stringify({ refresh_token: refreshToken }),
       cache: 'no-store',
     });

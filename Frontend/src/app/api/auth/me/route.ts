@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIpHeaders } from '@/lib/client-ip';
 import { API_INTERNAL_BASE, setAuthCookies, tryRefreshToken } from '@/lib/bff-helpers';
 
 export async function GET(req: NextRequest) {
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
   }
 
   let r = await fetch(`${API_INTERNAL_BASE}/users/me`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, ...clientIpHeaders(req.headers) },
     cache: 'no-store',
   });
 
@@ -22,7 +23,10 @@ export async function GET(req: NextRequest) {
     refreshed = await tryRefreshToken(req);
     if (refreshed) {
       r = await fetch(`${API_INTERNAL_BASE}/users/me`, {
-        headers: { Authorization: `Bearer ${refreshed.access_token}` },
+        headers: {
+          Authorization: `Bearer ${refreshed.access_token}`,
+          ...clientIpHeaders(req.headers),
+        },
         cache: 'no-store',
       });
     }
@@ -34,7 +38,7 @@ export async function GET(req: NextRequest) {
   const data = await r.json();
   const res = NextResponse.json(data, { status: 200 });
   if (refreshed) {
-    setAuthCookies(res, refreshed.access_token, refreshed.refresh_token, refreshed.expires_in);
+    setAuthCookies(res, refreshed.access_token, refreshed.refresh_token, refreshed.expires_in, req);
   }
   return res;
 }

@@ -21,4 +21,3 @@ Backend/uploads/*
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
-package-lock.json

@@ -1,10 +1,11 @@
 use crate::error::AppError;
+use crate::utils::jwt::hash_token;
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{header, HeaderValue};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use std::collections::{HashMap, VecDeque};
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,6 +17,7 @@ pub struct RateLimiter {
     max_requests: u64,
     window: Duration,
     trust_proxy: bool,
+    web_proxy_secret: Option<Arc<str>>,
     buckets: Arc<Mutex<HashMap<String, VecDeque<Instant>>>>,
 }
 
@@ -29,8 +31,15 @@ impl RateLimiter {
             max_requests,
             window,
             trust_proxy,
+            web_proxy_secret: None,
             buckets: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    /// Lets the Next.js server report each visitor's address, so web users do not share one quota.
+    pub fn with_web_proxy_secret(mut self, secret: Option<&str>) -> Self {
+        self.web_proxy_secret = secret.map(Arc::from);
+        self
     }
 
     pub fn allow(&self, key: &str, now: Instant) -> bool {
@@ -74,17 +83,38 @@ impl RateLimiter {
     }
 }
 
-fn extract_client_key(req: &Request, trust_proxy: bool) -> String {
-    if trust_proxy {
-        if let Some(xff) = req
+/// Checks the secret through its hash, so the comparison time says nothing about the value.
+fn from_web_proxy(req: &Request, secret: Option<&str>) -> bool {
+    let sent = req
+        .headers()
+        .get("x-bff-secret")
+        .and_then(|v| v.to_str().ok());
+    matches!((sent, secret), (Some(a), Some(b)) if hash_token(a) == hash_token(b))
+}
+
+fn extract_client_key(req: &Request, trust_proxy: bool, web_proxy_secret: Option<&str>) -> String {
+    if from_web_proxy(req, web_proxy_secret) {
+        if let Some(ip) = req
             .headers()
-            .get("x-forwarded-for")
+            .get("x-bff-client-ip")
             .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.split(',').next())
-            .map(str::trim)
-            .filter(|s| !s.is_empty() && s.len() <= 64)
+            .and_then(|s| s.trim().parse::<IpAddr>().ok())
         {
-            return xff.to_string();
+            return ip.to_string();
+        }
+    }
+    if trust_proxy {
+        // The last entry is the one our own proxy added. Earlier ones come from the caller.
+        if let Some(ip) = req
+            .headers()
+            .get_all("x-forwarded-for")
+            .iter()
+            .next_back()
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.rsplit(',').next())
+            .and_then(|s| s.trim().parse::<IpAddr>().ok())
+        {
+            return ip.to_string();
         }
     }
     if let Some(ConnectInfo(addr)) = req.extensions().get::<ConnectInfo<SocketAddr>>() {
@@ -98,7 +128,11 @@ pub async fn rate_limit_middleware(
     req: Request,
     next: Next,
 ) -> Response {
-    let key = extract_client_key(&req, limiter.trust_proxy);
+    let key = extract_client_key(
+        &req,
+        limiter.trust_proxy,
+        limiter.web_proxy_secret.as_deref(),
+    );
     if !limiter.allow(&key, Instant::now()) {
         let mut resp = AppError::RateLimited("Too many requests, please slow down".to_string())
             .into_response();
@@ -115,6 +149,40 @@ pub async fn rate_limit_middleware(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn request(headers: &[(&str, &str)]) -> Request {
+        let mut req = Request::builder().uri("/");
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        req.body(axum::body::Body::empty()).unwrap()
+    }
+
+    #[test]
+    fn web_proxy_reports_the_visitor_only_with_the_right_secret() {
+        let good = request(&[
+            ("x-bff-secret", "s3cret"),
+            ("x-bff-client-ip", "203.0.113.7"),
+        ]);
+        assert_eq!(
+            extract_client_key(&good, false, Some("s3cret")),
+            "203.0.113.7"
+        );
+        assert_eq!(extract_client_key(&good, false, None), "local");
+        let bad = request(&[
+            ("x-bff-secret", "guess"),
+            ("x-bff-client-ip", "203.0.113.7"),
+        ]);
+        assert_eq!(extract_client_key(&bad, false, Some("s3cret")), "local");
+    }
+
+    #[test]
+    fn trusted_proxy_ignores_addresses_the_caller_made_up() {
+        let req = request(&[("x-forwarded-for", "1.1.1.1, 203.0.113.7")]);
+        assert_eq!(extract_client_key(&req, true, None), "203.0.113.7");
+        let junk = request(&[("x-forwarded-for", "not-an-ip")]);
+        assert_eq!(extract_client_key(&junk, true, None), "local");
+    }
 
     #[test]
     fn enforces_sliding_window_limit() {

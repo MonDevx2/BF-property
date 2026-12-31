@@ -2,6 +2,10 @@ import type { NextConfig } from 'next';
 
 const isSecureCookie = process.env.COOKIE_SECURE === 'true';
 
+// Read at build time, like every NEXT_PUBLIC_ value the browser code uses
+const apiOrigin = new URL(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080').origin;
+const apiWsOrigin = apiOrigin.replace(/^http/, 'ws');
+
 const securityHeaders = [
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -11,7 +15,7 @@ const securityHeaders = [
   {
     key: 'Content-Security-Policy',
     value:
-      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org http://localhost:8080; font-src 'self' data:; connect-src 'self' http://localhost:8080 ws://localhost:8080 wss:; frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://my.matterport.com https://kuula.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+      `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org ${apiOrigin}; font-src 'self' data:; connect-src 'self' ${apiOrigin} ${apiWsOrigin}; frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://my.matterport.com https://kuula.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'`,
   },
   ...(isSecureCookie
     ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]

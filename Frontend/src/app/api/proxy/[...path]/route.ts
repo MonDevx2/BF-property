@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIpHeaders } from '@/lib/client-ip';
 import {
   setAuthCookies,
   tryRefreshToken,
@@ -72,7 +73,7 @@ async function forward(req: NextRequest, context: { params: Promise<{ path: stri
   }
 
   const buildHeaders = (token?: string) => {
-    const h = new Headers();
+    const h = new Headers(clientIpHeaders(req.headers));
     const rawCt = req.headers.get('content-type');
     if (rawCt && hasBody) h.set('content-type', rawCt);
     if (token) h.set('authorization', `Bearer ${token}`);
