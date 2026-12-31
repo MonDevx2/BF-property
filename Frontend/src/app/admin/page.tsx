@@ -39,6 +39,7 @@ export default async function AdminPage() {
             pending_appointments: 0,
             pending_reviews: 0,
             pending_applications: 0,
+            pending_boosts: 0,
           }
         }
         initialStatus={sysStatus}

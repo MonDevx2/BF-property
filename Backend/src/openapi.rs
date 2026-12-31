@@ -23,9 +23,10 @@ use crate::dto::inquiry::{
     CreateInquiryReplyRequest, CreateInquiryRequest, NewsletterLinkRequest, SubscribeRequest,
     UpdateAppointmentStatusRequest,
 };
+use crate::dto::boost::{AdminBoostOrder, BoostOrder, BoostPayment, DecideBoostOrderRequest};
 use crate::dto::property::{
     BoostPropertyRequest, CreatePropertyRequest, FavoriteToggleResponse, OwnerAnalyticsResponse,
-    PropertyAnalyticsItem, RecordShareRequest, RecordShareResponse, UpdatePropertyStatusRequest,
+    PropertyAnalyticsItem, RecordShareRequest, RecordShareResponse, SitemapItem, UpdatePropertyStatusRequest,
     UploadImagesResponse,
 };
 use crate::dto::report::{CreatePropertyReportRequest, UpdateReportStatusRequest};
@@ -124,6 +125,14 @@ impl Modify for SecurityAddon {
         handlers::properties::create_property,
         handlers::properties::update_property,
         handlers::properties::update_status,
+        handlers::properties::still_available,
+        handlers::boosts::order,
+        handlers::boosts::mine,
+        handlers::boosts::send_slip,
+        handlers::boosts::cancel,
+        handlers::boosts::list_for_admin,
+        handlers::boosts::decide,
+        handlers::properties::sitemap,
         handlers::properties::delete_property,
         handlers::properties::record_share,
         handlers::properties::price_history,
@@ -235,9 +244,14 @@ impl Modify for SecurityAddon {
         ImageItem,
         NearbyPlace,
         PropertyDto,
+        SitemapItem,
         CreatePropertyRequest,
         UpdatePropertyStatusRequest,
         BoostPropertyRequest,
+        AdminBoostOrder,
+        BoostOrder,
+        BoostPayment,
+        DecideBoostOrderRequest,
         RecordShareRequest,
         RecordShareResponse,
         FavoriteToggleResponse,

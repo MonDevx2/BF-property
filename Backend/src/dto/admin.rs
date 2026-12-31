@@ -18,6 +18,8 @@ pub struct AdminOverviewResponse {
     pub pending_appointments: i64,
     pub pending_reviews: i64,
     pub pending_applications: i64,
+    /// Payment slips for boosts that wait for an admin
+    pub pending_boosts: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]

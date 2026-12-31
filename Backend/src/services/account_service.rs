@@ -44,7 +44,10 @@ const FORGET: [&str; 14] = [
 ];
 
 /// Rows that other people still see. $2 is the name and $3 the address that replace the person's own.
-const CLEAR: [&str; 7] = [
+const CLEAR: [&str; 8] = [
+    // What was paid stays as a record, without the slip and its bank details
+    "UPDATE boost_orders SET slip = NULL, status = CASE WHEN status = 'paid' THEN status ELSE 'cancelled' END
+     WHERE owner_id = $1",
     "UPDATE contact_inquiries SET name = $2, email = $3, phone = '' WHERE sender_user_id = $1",
     "UPDATE inquiry_replies SET sender_name = $2 WHERE sender_user_id = $1",
     "UPDATE property_reports SET reporter_email = NULL WHERE reporter_user_id = $1",

@@ -78,6 +78,8 @@ interface AppContextValue {
   refreshNotificationsCount: () => Promise<void>;
   unreadChats: number;
   refreshChatsCount: () => Promise<void>;
+  /** Baht for a boost. Absent while boosts are free for agents. */
+  boostPrice?: number;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -100,6 +102,7 @@ export function AppShell({
   announcement,
   hotelsEnabled = false,
   supportEmail = 'support@bf-property.local',
+  boostPrice,
   children,
 }: {
   initialUser: UserProfile | null;
@@ -110,6 +113,7 @@ export function AppShell({
   announcement: { active: boolean; text: string | null };
   hotelsEnabled?: boolean;
   supportEmail?: string;
+  boostPrice?: number;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -432,6 +436,7 @@ export function AppShell({
         refreshNotificationsCount,
         unreadChats,
         refreshChatsCount,
+        boostPrice,
       }}
     >
       {announcement.active && announcement.text ? (

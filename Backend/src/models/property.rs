@@ -65,6 +65,8 @@ pub struct PropertyRow {
     pub share_count: i64,
     pub review_status: String,
     pub review_note: Option<String>,
+    #[sqlx(default)]
+    pub asked_at: Option<DateTime<Utc>>,
     pub is_favorite: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -121,6 +123,9 @@ pub struct PropertyDto {
     pub review_status: String,
     /// What the reviewer asked the owner to fix
     pub review_note: Option<String>,
+    /// Since when the owner is asked whether this is still available. With status 4, no answer came in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_at: Option<DateTime<Utc>>,
     pub is_favorite: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -199,6 +204,7 @@ impl From<PropertyRow> for PropertyDto {
             share_count: r.share_count,
             review_status: r.review_status,
             review_note: r.review_note,
+            asked_at: r.asked_at,
             is_favorite: r.is_favorite,
             created_at: r.created_at,
             updated_at: r.updated_at,

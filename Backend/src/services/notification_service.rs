@@ -519,6 +519,7 @@ mod tests {
             share_count: 0,
             review_status: "approved".into(),
             review_note: None,
+            asked_at: None,
             is_favorite: false,
             created_at: Utc::now(),
             updated_at: Utc::now(),

@@ -1,5 +1,13 @@
+use crate::utils::promptpay::is_valid_id;
 use std::env;
 use std::path::PathBuf;
+
+/// Where the money for a boost goes, and the price in baht
+#[derive(Debug, Clone)]
+pub struct BoostSale {
+    pub promptpay_id: String,
+    pub price: i32,
+}
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -35,6 +43,10 @@ pub struct Config {
     pub smtp_from: String,
     /// The key file of a Firebase project. Android and iOS only take push alerts through Firebase.
     pub fcm_service_account_file: Option<PathBuf>,
+    /// Days until an owner is asked whether a listing is still available. 0 never asks.
+    pub listing_check_days: i32,
+    /// Boosts cost money when set, and are free for agents when not
+    pub boost_sale: Option<BoostSale>,
     /// The day of the weekly newsletter, 1 for Monday to 7 for Sunday. Off when not set.
     pub newsletter_weekday: Option<u32>,
     /// Set by tests only: a push service on this computer
@@ -172,6 +184,22 @@ impl Config {
                 .ok()
                 .filter(|s| !s.trim().is_empty())
                 .map(PathBuf::from),
+            listing_check_days: env::var("LISTING_CHECK_DAYS")
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(60),
+            boost_sale: env::var("BOOST_PROMPTPAY_ID")
+                .ok()
+                .map(|id| id.trim().to_string())
+                .filter(|id| !id.is_empty())
+                .map(|promptpay_id| BoostSale {
+                    promptpay_id,
+                    // A missing price becomes 0, which validate_security refuses
+                    price: env::var("BOOST_PRICE")
+                        .ok()
+                        .and_then(|v| v.trim().parse().ok())
+                        .unwrap_or(0),
+                }),
             newsletter_weekday: env::var("NEWSLETTER_WEEKDAY")
                 .ok()
                 .and_then(|v| v.trim().parse().ok())
@@ -189,6 +217,14 @@ impl Config {
             return Err(
                 "Set both BFHOTEL_API_URL and BFHOTEL_API_KEY, or neither of them".to_string(),
             );
+        }
+        if let Some(sale) = &self.boost_sale {
+            if !is_valid_id(&sale.promptpay_id) {
+                return Err("BOOST_PROMPTPAY_ID must be a mobile number, a 13-digit tax ID or a 15-digit e-wallet".to_string());
+            }
+            if sale.price < 1 {
+                return Err("Set BOOST_PRICE to the price of a boost in whole baht".to_string());
+            }
         }
         if self.app_env.eq_ignore_ascii_case("production") {
             let secret_lower = self.jwt_secret.to_ascii_lowercase();
@@ -255,6 +291,8 @@ impl Config {
             smtp_pass: None,
             smtp_from: "noreply@bf-property.local".to_string(),
             fcm_service_account_file: None,
+            listing_check_days: 60,
+            boost_sale: None,
             newsletter_weekday: None,
             push_test_host: None,
         }

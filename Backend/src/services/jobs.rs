@@ -1,7 +1,7 @@
 //! Work that happens by the clock and not because someone asked.
 
 use crate::config::Config;
-use crate::services::newsletter_service;
+use crate::services::{listing_check_service, newsletter_service};
 use crate::utils::mailer::Mailer;
 use chrono::Utc;
 use sqlx::PgPool;
@@ -15,6 +15,9 @@ pub async fn run_once(pool: &PgPool, config: &Config, mailer: &Mailer) {
     let now = Utc::now();
     if let Err(e) = newsletter_service::send_weekly_issue(pool, config, mailer, now).await {
         tracing::error!(error = %e, "The newsletter did not go out");
+    }
+    if let Err(e) = listing_check_service::run(pool, mailer, config.listing_check_days).await {
+        tracing::error!(error = %e, "Could not ask owners about their listings");
     }
 }
 

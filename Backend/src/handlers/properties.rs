@@ -1,13 +1,14 @@
 use crate::dto::common::{ApiResponse, PaginatedResponse};
 use crate::dto::property::{
     CreatePropertyRequest, MyPropertiesQuery, OwnerAnalyticsResponse, PropertyListQuery,
-    RecommendedQuery, RecordShareRequest, RecordShareResponse, UpdatePropertyStatusRequest,
+    RecommendedQuery, RecordShareRequest, RecordShareResponse, SitemapItem,
+    UpdatePropertyStatusRequest,
 };
 use crate::error::{AppError, AppResult};
 use crate::middleware::auth::{AuthUser, OptionalAuthUser};
 use crate::models::property::PropertyDto;
 use crate::models::role;
-use crate::services::property_service;
+use crate::services::{listing_check_service, property_service};
 use crate::AppState;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -193,6 +194,38 @@ pub async fn update_status(
         property_service::update_status(&state.pool, &state.mailer, id, user.id, req.status)
             .await?;
     Ok(Json(ApiResponse::new(item)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/properties/{id}/still-available",
+    tag = "Properties",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Property UUID")),
+    responses(
+        (status = 200, description = "Confirmed, and public again if it was hidden", body = ApiResponse<PropertyDto>),
+        (status = 403, description = "Not property owner")
+    )
+)]
+pub async fn still_available(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<ApiResponse<PropertyDto>>> {
+    let item = listing_check_service::confirm(&state.pool, id, user.id).await?;
+    Ok(Json(ApiResponse::new(item)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/properties/sitemap",
+    tag = "Properties",
+    responses((status = 200, description = "Every public listing, for search engines", body = ApiResponse<Vec<SitemapItem>>))
+)]
+pub async fn sitemap(
+    State(state): State<AppState>,
+) -> AppResult<Json<ApiResponse<Vec<SitemapItem>>>> {
+    Ok(Json(ApiResponse::new(property_service::sitemap(&state.pool).await?)))
 }
 
 #[utoipa::path(

@@ -211,7 +211,7 @@ pub async fn update_system_settings(
         admin.id,
         &admin.email,
         req,
-        state.config.hotels_enabled(),
+        &state.config,
     )
     .await?;
     Ok(Json(ApiResponse::new(data)))

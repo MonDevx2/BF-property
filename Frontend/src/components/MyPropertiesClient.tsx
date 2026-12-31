@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { BarChart3, Eye, Heart, Home, MessageSquare, Pencil, Plus, Share2, Sparkles, Trash2 } from 'lucide-react';
 import type { ApiResponse, ContactInquiry, OwnerAnalytics, Property, SocialShareChannel } from '@/lib/types';
 import { useApp } from './AppShell';
+import { BoostPaymentModal } from './BoostPaymentModal';
 import { PropertyCard } from './PropertyCard';
 import { SocialShareModal } from './SocialShareModal';
 import { formatPrice } from '@/lib/currency';
 import { buildPropertyShareCaption } from '@/lib/social-share';
 import { apiProxy } from '@/lib/api-client';
+import { fill, formatBaht, formatMoment } from '@/lib/hotel';
 import { isProfessional } from '@/lib/roles';
 
 export function MyPropertiesClient({
@@ -19,13 +21,14 @@ export function MyPropertiesClient({
   initialItems: Property[];
   analytics: OwnerAnalytics | null;
 }) {
-  const { user, dict, toast, locale, currency, exchangeRates } = useApp();
+  const { user, dict, toast, locale, currency, exchangeRates, boostPrice } = useApp();
   const [items, setItems] = useState(initialItems);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Property | null>(null);
   const [inquiriesTarget, setInquiriesTarget] = useState<Property | null>(null);
   const [shareTarget, setShareTarget] = useState<Property | null>(null);
+  const [boostTarget, setBoostTarget] = useState<Property | null>(null);
   const [inquiries, setInquiries] = useState<ContactInquiry[]>([]);
   const [loadingInq, setLoadingInq] = useState(false);
 
@@ -53,6 +56,16 @@ export function MyPropertiesClient({
     } catch (err) {
       const full = err instanceof Error && /open listings/.test(err.message);
       toast(full ? dict.listingLimitReached : dict.contactError, 'error');
+    }
+  };
+
+  const confirmAvailable = async (id: string) => {
+    try {
+      const res = await apiProxy<ApiResponse<Property>>(`properties/${id}/still-available`, { method: 'POST' });
+      setItems((prev) => prev.map((p) => (p.id === id ? res.data : p)));
+      toast(dict.stillAvailableThanks, 'success');
+    } catch {
+      toast(dict.contactError, 'error');
     }
   };
 
@@ -216,6 +229,21 @@ export function MyPropertiesClient({
                       <strong>{dict.reviewNoteLabel}:</strong> {prop.review_note}
                     </div>
                   ) : null}
+                  {prop.asked_at ? (
+                    <div className="alert alert-info" style={{ width: '100%', margin: 0 }}>
+                      <div style={{ marginBottom: '0.5rem' }}>
+                        {prop.status === 4 ? dict.stillAvailableHidden : dict.stillAvailableAsk}
+                      </div>
+                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        <button type="button" className="btn btn-primary btn-sm" onClick={() => void confirmAvailable(prop.id)}>
+                          {dict.stillAvailableYes}
+                        </button>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void handleStatusChange(prop.id, 3)}>
+                          {dict.stillAvailableNo}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                   <select
                     aria-label={dict.updateStatus}
                     className="select"
@@ -228,7 +256,17 @@ export function MyPropertiesClient({
                     <option value={3}>{dict.statusSold}</option>
                     <option value={4}>{dict.statusPrivate}</option>
                   </select>
-                  {isProfessional(user) && prop.review_status === 'approved' ? (
+                  {boostPrice && prop.is_featured && prop.featured_until ? (
+                    <span className="badge badge-type">
+                      {fill(dict.boostUntil, { date: formatMoment(prop.featured_until, locale) })}
+                    </span>
+                  ) : null}
+                  {boostPrice && prop.review_status === 'approved' && prop.status < 3 ? (
+                    <button type="button" className="btn btn-accent btn-sm" onClick={() => setBoostTarget(prop)}>
+                      <Sparkles size={13} /> {fill(dict.boostBuy, { price: formatBaht(boostPrice, locale) })}
+                    </button>
+                  ) : null}
+                  {!boostPrice && isProfessional(user) && prop.review_status === 'approved' ? (
                     <button
                       type="button"
                       className={`btn btn-sm ${prop.is_featured ? 'btn-accent' : 'btn-secondary'}`}
@@ -256,6 +294,8 @@ export function MyPropertiesClient({
           ))}
         </div>
       )}
+
+      {boostTarget ? <BoostPaymentModal property={boostTarget} onClose={() => setBoostTarget(null)} /> : null}
 
       {deleteTarget ? (
         <div className="modal-backdrop">

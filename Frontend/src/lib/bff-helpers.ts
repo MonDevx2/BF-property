@@ -25,6 +25,7 @@ export const ALLOWED_PROXY_PREFIXES = new Set([
   'role-applications',
   'hotels',
   'hotel-bookings',
+  'boost-orders',
 ]);
 
 export function validateProxyPath(segments: string[]): string | null {

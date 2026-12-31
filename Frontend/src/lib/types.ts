@@ -111,6 +111,8 @@ export interface Property {
   share_count?: number;
   review_status?: ReviewStatus;
   review_note?: string | null;
+  /** Since when the owner is asked whether it is still available. With status 4, no answer came in time. */
+  asked_at?: string | null;
   is_favorite: boolean;
   created_at: string;
   updated_at: string;
@@ -244,6 +246,7 @@ export interface AdminOverview {
   pending_appointments: number;
   pending_reviews: number;
   pending_applications: number;
+  pending_boosts: number;
 }
 
 export interface AdminUserItem {
@@ -328,6 +331,34 @@ export interface SystemStatus {
   };
   /** Rooms at BFhotel can be searched and booked. Older API versions leave it out. */
   hotels_enabled?: boolean;
+  /** Baht for 7 days at the top. Absent while boosts are free for agents. */
+  boost_price?: number;
+}
+
+export interface BoostOrder {
+  id: string;
+  property_id: string | null;
+  listing_name: string;
+  amount: number;
+  days: number;
+  status: 'waiting' | 'checking' | 'rejected' | 'paid' | 'cancelled';
+  note: string | null;
+  slip_at: string | null;
+  created_at: string;
+}
+
+export interface BoostPayment {
+  order: BoostOrder;
+  promptpay_id: string;
+  qr_payload: string;
+}
+
+export interface AdminBoostOrder extends Omit<BoostOrder, 'property_id'> {
+  listing_slug: string | null;
+  owner_name: string | null;
+  owner_email: string | null;
+  slip: string | null;
+  decided_at: string | null;
 }
 
 export interface HotelRoomType {

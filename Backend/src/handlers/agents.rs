@@ -116,6 +116,7 @@ pub async fn boost_property(
         &user.role,
         req.is_featured,
         req.days,
+        state.config.boost_sale.is_some(),
     )
     .await?;
     Ok(Json(ApiResponse::new(data)))

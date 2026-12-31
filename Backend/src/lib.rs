@@ -152,6 +152,8 @@ pub fn build_router(state: AppState) -> Router {
             patch(handlers::admin::update_chat_report),
         )
         .route("/audit-logs", get(handlers::admin::list_audit_logs))
+        .route("/boost-orders", get(handlers::boosts::list_for_admin))
+        .route("/boost-orders/{id}", patch(handlers::boosts::decide))
         .route(
             "/system/settings",
             put(handlers::admin::update_system_settings),
@@ -196,6 +198,14 @@ pub fn build_router(state: AppState) -> Router {
             rate_limit_middleware,
         ));
 
+    let upload_boost_slip_route = Router::new()
+        .route("/boost-orders/{id}/slip", post(handlers::boosts::send_slip))
+        .layer(DefaultBodyLimit::max(6 * 1024 * 1024))
+        .layer(from_fn_with_state(
+            write_limiter.clone(),
+            rate_limit_middleware,
+        ));
+
     let rate_limited_write_routes = Router::new()
         .route("/hotel-bookings", post(handlers::hotels::create_booking))
         .route(
@@ -209,6 +219,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/properties/{id}/share",
             post(handlers::properties::record_share),
+        )
+        .route(
+            "/properties/{id}/boost-orders",
+            post(handlers::boosts::order),
         )
         .route(
             "/properties/{id}/boost",
@@ -258,6 +272,9 @@ pub fn build_router(state: AppState) -> Router {
         .merge(upload_images_route)
         .merge(upload_avatar_route)
         .merge(upload_hotel_slip_route)
+        .merge(upload_boost_slip_route)
+        .route("/boost-orders", get(handlers::boosts::mine))
+        .route("/boost-orders/{id}", delete(handlers::boosts::cancel))
         .merge(rate_limited_write_routes)
         .route("/crm/leads", get(handlers::crm::list_leads))
         .route(
@@ -322,6 +339,7 @@ pub fn build_router(state: AppState) -> Router {
             "/properties/recommended",
             get(handlers::properties::recommended_properties),
         )
+        .route("/properties/sitemap", get(handlers::properties::sitemap))
         .route("/properties/mine", get(handlers::properties::my_properties))
         .route(
             "/properties/mine/analytics",
@@ -348,6 +366,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/properties/{id}/status",
             patch(handlers::properties::update_status),
+        )
+        .route(
+            "/properties/{id}/still-available",
+            post(handlers::properties::still_available),
         )
         .route(
             "/properties/{id}/inquiries",

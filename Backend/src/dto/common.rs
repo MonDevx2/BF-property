@@ -76,6 +76,9 @@ pub struct SystemStatusResponse {
     pub announcement: AnnouncementDto,
     /// Rooms at BFhotel can be searched and booked here.
     pub hotels_enabled: bool,
+    /// The price in baht of moving a listing up for 7 days. Absent while boosts are free for agents.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boost_price: Option<i32>,
 }
 
 #[cfg(test)]

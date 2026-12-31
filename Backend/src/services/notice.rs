@@ -72,6 +72,27 @@ pub enum Notice<'a> {
         listing: &'a str,
         slug: &'a str,
     },
+    ListingsCheck {
+        listing: &'a str,
+        count: i64,
+        days: i32,
+    },
+    ListingsHidden {
+        listing: &'a str,
+        count: i64,
+    },
+    /// For the admins
+    BoostSlip {
+        listing: &'a str,
+    },
+    BoostStarted {
+        listing: &'a str,
+        days: i16,
+    },
+    BoostRejected {
+        listing: &'a str,
+        note: &'a str,
+    },
     SavedSearch {
         search: &'a str,
         listing: &'a str,
@@ -124,6 +145,11 @@ impl Notice<'_> {
             Self::ListingApproved { .. } => "listing_approved",
             Self::ListingRejected { .. } => "listing_rejected",
             Self::ListingVerified { .. } => "property_verified",
+            Self::ListingsCheck { .. } => "listing_check",
+            Self::ListingsHidden { .. } => "listing_hidden",
+            Self::BoostSlip { .. } => "boost_slip",
+            Self::BoostStarted { .. } => "boost_started",
+            Self::BoostRejected { .. } => "boost_rejected",
             Self::SavedSearch { .. } => "saved_search_match",
             Self::PriceDrop { .. } => "price_drop",
             Self::Hotel { kind, .. } => kind,
@@ -143,6 +169,13 @@ impl Notice<'_> {
             Self::LeadTransferred { .. } => "/crm".to_string(),
             Self::RoleDecided { .. } => "/profile".to_string(),
             Self::ListingRejected { id, .. } => format!("/listings/{id}/edit"),
+            Self::BoostSlip { .. } => "/admin".to_string(),
+            Self::ListingsCheck { .. }
+            | Self::ListingsHidden { .. }
+            | Self::BoostStarted { .. }
+            | Self::BoostRejected { .. } => {
+                "/my-properties".to_string()
+            }
             Self::ListingApproved { slug, .. }
             | Self::ListingVerified { slug, .. }
             | Self::SavedSearch { slug, .. }
@@ -160,9 +193,16 @@ impl Notice<'_> {
             }
             Self::Hotel { .. } => lang.pick("ดูการจอง", "View the booking"),
             Self::ListingRejected { .. } => lang.pick("แก้ประกาศ", "Edit the listing"),
+            Self::ListingsCheck { .. } | Self::ListingsHidden { .. } => {
+                lang.pick("ตอบในหน้าประกาศของฉัน", "Answer on My listings")
+            }
             Self::AgencyInvitation { .. }
             | Self::LeadTransferred { .. }
             | Self::RoleDecided { .. } => lang.pick("เปิด BF-property", "Open BF-property"),
+            Self::BoostSlip { .. } => lang.pick("ตรวจสลิป", "Check the slip"),
+            Self::BoostStarted { .. } | Self::BoostRejected { .. } => {
+                lang.pick("เปิดประกาศของฉัน", "Open My listings")
+            }
             _ => lang.pick("ดูประกาศ", "View the listing"),
         }
     }
@@ -211,6 +251,20 @@ impl Notice<'_> {
             Self::ListingRejected { listing, .. } => format!("Listing needs changes: {listing}"),
             Self::ListingVerified { listing, .. } if th => format!("ประกาศได้รับการยืนยัน: {listing}"),
             Self::ListingVerified { listing, .. } => format!("Verified listing badge: {listing}"),
+            Self::ListingsCheck { listing, count: 1, .. } if th => format!("{listing} ยังว่างอยู่ไหม"),
+            Self::ListingsCheck { listing, count: 1, .. } => format!("Is {listing} still available?"),
+            Self::ListingsCheck { count, .. } if th => format!("ประกาศ {count} รายการยังว่างอยู่ไหม"),
+            Self::ListingsCheck { count, .. } => format!("Are your {count} listings still available?"),
+            Self::ListingsHidden { listing, count: 1 } if th => format!("ซ่อนประกาศแล้ว: {listing}"),
+            Self::ListingsHidden { listing, count: 1 } => format!("Listing hidden: {listing}"),
+            Self::ListingsHidden { count, .. } if th => format!("ซ่อนประกาศ {count} รายการแล้ว"),
+            Self::ListingsHidden { count, .. } => format!("{count} listings are hidden"),
+            Self::BoostSlip { listing } if th => format!("มีสลิปค่าดันประกาศให้ตรวจ: {listing}"),
+            Self::BoostSlip { listing } => format!("A boost payment to check: {listing}"),
+            Self::BoostStarted { listing, .. } if th => format!("ดันประกาศแล้ว: {listing}"),
+            Self::BoostStarted { listing, .. } => format!("Your listing is boosted: {listing}"),
+            Self::BoostRejected { listing, .. } if th => format!("สลิปค่าดันประกาศยังไม่ผ่าน: {listing}"),
+            Self::BoostRejected { listing, .. } => format!("The boost payment did not pass: {listing}"),
             Self::SavedSearch { search, .. } if th => format!("ประกาศใหม่ตรงกับ \"{search}\""),
             Self::SavedSearch { search, .. } => format!("New match for \"{search}\""),
             Self::PriceDrop { listing, .. } if th => format!("ลดราคา: {listing}"),
@@ -271,6 +325,26 @@ impl Notice<'_> {
                     "Your listing now shows the verified badge.",
                 )
                 .to_string(),
+            Self::ListingsCheck { days, .. } if th => {
+                format!("กดยืนยันภายใน {days} วัน ถ้าไม่มีคำตอบ ระบบจะซ่อนประกาศไว้ก่อน")
+            }
+            Self::ListingsCheck { days, .. } => {
+                format!("Please answer within {days} days. Without an answer the listing is hidden for now.")
+            }
+            Self::ListingsHidden { .. } => lang
+                .pick(
+                    "ยังไม่มีคำตอบว่ายังว่างอยู่ไหม กดยืนยันแล้วประกาศจะกลับมาทันที",
+                    "We did not hear whether it is still available. Confirm it and it is back at once.",
+                )
+                .to_string(),
+            Self::BoostSlip { .. } => lang
+                .pick("เทียบยอดกับบัญชีรับเงินก่อนอนุมัติ", "Compare it with the account before you approve.")
+                .to_string(),
+            Self::BoostStarted { days, .. } if th => format!("ได้รับเงินแล้ว ประกาศจะอยู่ด้านบน {days} วัน"),
+            Self::BoostStarted { days, .. } => {
+                format!("The payment arrived. The listing stays on top for {days} days.")
+            }
+            Self::BoostRejected { note, .. } => note.to_string(),
             Self::SavedSearch { listing, province, price, .. } if th => {
                 format!("{listing} ({province}) ราคา {} บาท", thousands(*price))
             }

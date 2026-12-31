@@ -95,6 +95,10 @@ scripts/server.sh restore 20270131-030000   # กู้คืนจากเว�
 - **ในแอปมือถือ:** ต้องมีโปรเจกต์ Firebase ดาวน์โหลดกุญแจ service account มาไว้ที่ `deploy/keys/firebase.json` แล้วตั้ง `FCM_SERVICE_ACCOUNT_FILE=/keys/firebase.json` ส่วนฝั่งแอปดูใน README ของ BF-property-Mobile
 - **จดหมายข่าว:** ส่งสัปดาห์ละครั้งตอน 9 โมงเช้าของวันที่ตั้งใน `NEWSLETTER_WEEKDAY` เฉพาะคนที่กดยืนยันในอีเมลแล้ว และเฉพาะสัปดาห์ที่มีประกาศใหม่ ถ้าไม่ต้องการส่ง ให้เว้นค่านี้ว่างไว้
 
+## เก็บเงินค่าดันประกาศ
+
+ตั้ง `BOOST_PROMPTPAY_ID` และ `BOOST_PRICE` ใน `.env.production` แล้วรัน `scripts/server.sh up` ผู้ลงประกาศจะเห็นราคา สแกนจ่าย และส่งสลิป แอดมินตรวจที่ `/admin` แท็บ **ค่าดันประกาศ** โดยเทียบกับบัญชีรับเงินก่อนอนุมัติ ระบบไม่ได้เช็กกับธนาคารให้ ปุ่มจ่ายเงินมีเฉพาะบนเว็บ เพราะ App Store และ Google Play มีกฎเรื่องการขายบริการดิจิทัลในแอป
+
 ## ต่อกับ BFhotel ผ่าน gateway
 
 BF-property อยู่ในเครือข่าย Docker ชื่อ `bf-property_default` เหมือนตอนรันแบบปกติ [BF-API-GATEWAY](https://github.com/MonDevx2/BF-API-GATEWAY) จึงต่อได้โดยไม่ต้องแก้อะไร ใส่ `BFHOTEL_API_URL` และ `BFHOTEL_API_KEY` ใน `.env.production` แล้วรัน `scripts/server.sh up`

@@ -1,3 +1,4 @@
+use crate::config::Config;
 use crate::dto::admin::{
     AdminListQuery, AdminOverviewResponse, AdminPropertyItem, AdminUserItem,
     UpdateSystemSettingsRequest,
@@ -57,6 +58,10 @@ pub async fn get_overview(pool: &PgPool) -> AppResult<AdminOverviewResponse> {
     )
     .fetch_one(pool)
     .await?;
+    let pending_boosts: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM boost_orders WHERE status = 'checking'")
+            .fetch_one(pool)
+            .await?;
     let pending_applications: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM role_applications WHERE status = 'pending'")
             .fetch_one(pool)
@@ -74,6 +79,7 @@ pub async fn get_overview(pool: &PgPool) -> AppResult<AdminOverviewResponse> {
         pending_appointments,
         pending_reviews,
         pending_applications,
+        pending_boosts,
     })
 }
 
@@ -447,7 +453,7 @@ pub async fn update_system_settings(
     admin_id: Uuid,
     admin_email: &str,
     req: UpdateSystemSettingsRequest,
-    hotels_enabled: bool,
+    config: &Config,
 ) -> AppResult<SystemStatusResponse> {
     let cleaned_text = req
         .announcement_text
@@ -499,7 +505,8 @@ pub async fn update_system_settings(
             active: req.announcement_active,
             text: cleaned_text,
         },
-        hotels_enabled,
+        hotels_enabled: config.hotels_enabled(),
+        boost_price: config.boost_sale.as_ref().map(|s| s.price),
     })
 }
 

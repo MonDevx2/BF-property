@@ -16,12 +16,13 @@ import type {
   UserRole,
 } from '@/lib/types';
 import { roleLabel, USER_ROLES } from '@/lib/roles';
+import { BoostOrdersAdmin } from './BoostOrdersAdmin';
 import { ReviewQueue } from './ReviewQueue';
 import { RoleApplicationsAdmin } from './RoleApplicationsAdmin';
 import { useApp } from './AppShell';
 import { apiProxy } from '@/lib/api-client';
 
-type TabKey = 'overview' | 'review' | 'applications' | 'properties' | 'reports' | 'chatReports' | 'users' | 'bankRates' | 'settings';
+type TabKey = 'overview' | 'review' | 'applications' | 'properties' | 'reports' | 'chatReports' | 'users' | 'boosts' | 'bankRates' | 'settings';
 
 const EMPTY_BANK_FORM = {
   code: '',
@@ -46,7 +47,7 @@ export function AdminClient({
   initialOverview: AdminOverview;
   initialStatus: SystemStatus;
 }) {
-  const { user, dict, toast, locale } = useApp();
+  const { user, dict, toast, locale, boostPrice } = useApp();
   const [tab, setTab] = useState<TabKey>(initialOverview.pending_reviews > 0 ? 'review' : 'overview');
   const [overview, setOverview] = useState(initialOverview);
   const [properties, setProperties] = useState<AdminPropertyItem[]>([]);
@@ -352,9 +353,13 @@ export function AdminClient({
     ...(isAdmin
       ? ([
           { key: 'applications', label: `${dict.adminApplicationsTab} (${overview.pending_applications})` },
+          // Slips that came before boosts became free again still need an answer
+          ...(boostPrice || overview.pending_boosts > 0
+            ? [{ key: 'boosts' as const, label: `${dict.adminBoostsTab} (${overview.pending_boosts})` }]
+            : []),
           { key: 'bankRates', label: dict.adminBankRates },
           { key: 'settings', label: dict.adminSettings },
-        ] as const)
+        ] satisfies Array<{ key: TabKey; label: string }>)
       : []),
   ];
 
@@ -400,6 +405,10 @@ export function AdminClient({
 
       {tab === 'applications' ? (
         <RoleApplicationsAdmin onCountChange={(n) => setOverview((prev) => ({ ...prev, pending_applications: n }))} />
+      ) : null}
+
+      {tab === 'boosts' ? (
+        <BoostOrdersAdmin onCountChange={(n) => setOverview((prev) => ({ ...prev, pending_boosts: n }))} />
       ) : null}
 
       {tab === 'properties' ? (

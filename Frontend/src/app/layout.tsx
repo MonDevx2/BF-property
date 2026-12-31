@@ -49,6 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             initialExchangeRates={exchangeRates}
             announcement={effectiveAnnouncement}
             hotelsEnabled={status.hotels_enabled}
+            boostPrice={status.boost_price}
             supportEmail={process.env.SUPPORT_EMAIL || undefined}
           >
             {children}

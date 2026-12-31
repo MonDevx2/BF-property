@@ -250,18 +250,23 @@ impl Mail {
         let (head, body) = raw.split_once("\n\n").unwrap();
         let head = head.replace("\n ", " ");
         let subject = head.lines().find_map(|l| l.strip_prefix("Subject: ")).unwrap();
-        let subject = subject
-            .split(' ')
-            .map(|word| {
-                word.strip_prefix("=?utf-8?b?")
-                    .and_then(|w| w.strip_suffix("?="))
-                    .map(|w| {
-                        String::from_utf8(base64::engine::general_purpose::STANDARD.decode(w).unwrap())
-                            .unwrap()
-                    })
-                    .unwrap_or_else(|| format!("{word} "))
-            })
-            .collect::<String>();
+        // Spaces between two encoded words do not count, all others do
+        let (mut read, mut was_encoded) = (String::new(), false);
+        for (i, word) in subject.split(' ').enumerate() {
+            let encoded = word.strip_prefix("=?utf-8?b?").and_then(|w| w.strip_suffix("?="));
+            if i > 0 && !(was_encoded && encoded.is_some()) {
+                read.push(' ');
+            }
+            match encoded {
+                Some(w) => {
+                    let bytes = base64::engine::general_purpose::STANDARD.decode(w).unwrap();
+                    read.push_str(std::str::from_utf8(&bytes).unwrap());
+                }
+                None => read.push_str(word),
+            }
+            was_encoded = encoded.is_some();
+        }
+        let subject = read;
         // The first part is the plain text
         let part = body.split("\n--").next().unwrap();
         let (part_head, part) = part.split_once("\n\n").unwrap();

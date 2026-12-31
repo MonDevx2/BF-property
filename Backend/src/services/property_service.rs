@@ -1,7 +1,7 @@
 use crate::dto::common::PaginatedResponse;
 use crate::dto::property::{
     normalize_listing_intent, CreatePropertyRequest, MyPropertiesQuery, OwnerAnalyticsResponse,
-    PropertyAnalyticsItem, PropertyListQuery, RecordShareResponse,
+    PropertyAnalyticsItem, PropertyListQuery, RecordShareResponse, SitemapItem,
 };
 use crate::error::{AppError, AppResult};
 use crate::models::property::{ImageItem, PropertyDto, PropertyRow};
@@ -26,7 +26,7 @@ SELECT p.id, p.owner_id, p.slug, p.name, p.project_name, p.building, p.property_
        p.address, p.landmark, p.sub_district, p.district, p.province, p.zip_code,
        p.furniture, p.central_services, p.nearby_places, p.first_image, p.outside_images,
        p.inside_images, p.contact_email, u.display_name AS owner_name, p.view_count,
-       p.share_count, p.review_status, p.review_note,
+       p.share_count, p.review_status, p.review_note, p.asked_at,
        CASE WHEN f.user_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_favorite,
        p.created_at, p.updated_at
 FROM properties p
@@ -716,6 +716,17 @@ pub async fn create_property(
     Ok(dto)
 }
 
+/// One sitemap file holds 50,000 addresses at most, and the web adds a few of its own
+pub async fn sitemap(pool: &PgPool) -> AppResult<Vec<SitemapItem>> {
+    let items = sqlx::query_as(
+        "SELECT slug, submitted_at AS updated_at FROM properties WHERE is_public
+         ORDER BY submitted_at DESC LIMIT 49000",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(items)
+}
+
 /// Tells people whose saved search matches, once, when a listing is public for the first time.
 pub async fn announce_once_public(pool: &PgPool, mailer: &Mailer, dto: &PropertyDto) {
     let first: Result<Option<(Uuid,)>, _> = sqlx::query_as(
@@ -752,7 +763,7 @@ async fn ensure_listing_slot(tx: &mut Transaction<'_, Postgres>, owner_id: Uuid)
     Ok(())
 }
 
-async fn ensure_owner(pool: &PgPool, id: Uuid, user_id: Uuid) -> AppResult<PropertyRow> {
+pub(crate) async fn ensure_owner(pool: &PgPool, id: Uuid, user_id: Uuid) -> AppResult<PropertyRow> {
     let row = fetch_by_id_raw(pool, id, Some(user_id)).await?;
     if row.owner_id != user_id {
         return Err(AppError::Forbidden(
@@ -873,7 +884,7 @@ pub async fn update_property(
                      AND (NOT {SAME_FACTS} OR ABS($7 - price) > price * 0.3) THEN 'pending'
                 ELSE review_status
             END,
-            review_note = NULL,
+            review_note = NULL, confirmed_at = NOW(), asked_at = NULL,
             -- An approval names the version it read, and this makes an older one stale
             submitted_at = NOW()
         WHERE id = $36
@@ -1076,8 +1087,14 @@ pub async fn boost_property_owner(
     user_role: &str,
     enable: bool,
     days: Option<i64>,
+    is_paid: bool,
 ) -> AppResult<PropertyDto> {
     let existing = ensure_owner(pool, id, user_id).await?;
+    if is_paid && user_role != role::ADMIN {
+        return Err(AppError::Conflict(
+            "Boosts are paid here. Order one instead.".to_string(),
+        ));
+    }
     if !enable {
         sqlx::query("UPDATE properties SET is_featured = FALSE, featured_until = NULL WHERE id = $1")
             .bind(id)
@@ -1132,7 +1149,7 @@ pub async fn update_status(
     if existing.status == STATUS_SOLD && status != STATUS_SOLD {
         ensure_listing_slot(&mut tx, user_id).await?;
     }
-    sqlx::query("UPDATE properties SET status = $1 WHERE id = $2")
+    sqlx::query("UPDATE properties SET status = $1, confirmed_at = NOW(), asked_at = NULL WHERE id = $2")
         .bind(status)
         .bind(id)
         .execute(&mut *tx)
