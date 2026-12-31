@@ -209,7 +209,29 @@ pub fn build_router(state: AppState) -> Router {
             rate_limit_middleware,
         ));
 
+    let upload_rental_routes = Router::new()
+        .route("/rentals/{id}/files", post(handlers::rentals::add_file))
+        .route(
+            "/rental-bills/{id}/slip",
+            post(handlers::rentals::send_slip).get(handlers::rentals::get_slip),
+        )
+        .route("/rentals/{id}/repairs", post(handlers::rentals::create_repair))
+        .layer(DefaultBodyLimit::max(16 * 1024 * 1024))
+        .layer(from_fn_with_state(
+            write_limiter.clone(),
+            rate_limit_middleware,
+        ));
+
     let rate_limited_write_routes = Router::new()
+        .route("/rentals/{id}/invite", post(handlers::rentals::invite))
+        .route(
+            "/rentals/invitations/look",
+            post(handlers::rentals::look_at_invite),
+        )
+        .route(
+            "/rentals/invitations/accept",
+            post(handlers::rentals::join),
+        )
         .route("/hotel-bookings", post(handlers::hotels::create_booking))
         .route(
             "/hotel-bookings/{id}/cancel",
@@ -276,6 +298,46 @@ pub fn build_router(state: AppState) -> Router {
         .merge(upload_avatar_route)
         .merge(upload_hotel_slip_route)
         .merge(upload_boost_slip_route)
+        .merge(upload_rental_routes)
+        .route(
+            "/rentals",
+            get(handlers::rentals::list).post(handlers::rentals::create),
+        )
+        .route(
+            "/rentals/{id}",
+            get(handlers::rentals::get)
+                .put(handlers::rentals::update)
+                .delete(handlers::rentals::remove),
+        )
+        .route("/rentals/{id}/end", post(handlers::rentals::end))
+        .route(
+            "/rentals/{id}/tenant",
+            delete(handlers::rentals::unlink_tenant),
+        )
+        .route(
+            "/rentals/{id}/files/{file_id}",
+            get(handlers::rentals::get_file).delete(handlers::rentals::remove_file),
+        )
+        .route("/rentals/{id}/bills", post(handlers::rentals::create_bill))
+        .route(
+            "/rental-bills/{id}",
+            get(handlers::rentals::get_bill)
+                .put(handlers::rentals::update_bill)
+                .delete(handlers::rentals::cancel_bill),
+        )
+        .route(
+            "/rental-bills/{id}/decide",
+            post(handlers::rentals::decide_bill),
+        )
+        .route("/rental-bills/{id}/paid", post(handlers::rentals::mark_paid))
+        .route(
+            "/rental-repairs/{id}",
+            patch(handlers::rentals::answer_repair),
+        )
+        .route(
+            "/rental-repairs/{id}/photos/{photo_id}",
+            get(handlers::rentals::repair_photo),
+        )
         .route("/boost-orders", get(handlers::boosts::mine))
         .route("/boost-orders/{id}", delete(handlers::boosts::cancel))
         .merge(rate_limited_write_routes)

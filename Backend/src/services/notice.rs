@@ -1,5 +1,6 @@
 //! What people are told, in one place: the in-app notification, the push and the mail all read it.
 
+use crate::services::rental_notice::RentalNews;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +112,11 @@ pub enum Notice<'a> {
         details: &'a str,
         booking_id: Uuid,
     },
+    Rental {
+        room: &'a str,
+        link: String,
+        news: RentalNews<'a>,
+    },
 }
 
 /// 1234567 as 1,234,567
@@ -153,6 +159,7 @@ impl Notice<'_> {
             Self::SavedSearch { .. } => "saved_search_match",
             Self::PriceDrop { .. } => "price_drop",
             Self::Hotel { kind, .. } => kind,
+            Self::Rental { news, .. } => news.kind(),
         }
     }
 
@@ -181,6 +188,7 @@ impl Notice<'_> {
             | Self::SavedSearch { slug, .. }
             | Self::PriceDrop { slug, .. } => format!("/properties/{slug}"),
             Self::Hotel { booking_id, .. } => format!("/hotel-bookings/{booking_id}"),
+            Self::Rental { link, .. } => link.clone(),
         }
     }
 
@@ -192,6 +200,7 @@ impl Notice<'_> {
                 lang.pick("ดูข้อความ", "Read the message")
             }
             Self::Hotel { .. } => lang.pick("ดูการจอง", "View the booking"),
+            Self::Rental { news, .. } => news.action(lang),
             Self::ListingRejected { .. } => lang.pick("แก้ประกาศ", "Edit the listing"),
             Self::ListingsCheck { .. } | Self::ListingsHidden { .. } => {
                 lang.pick("ตอบในหน้าประกาศของฉัน", "Answer on My listings")
@@ -269,6 +278,7 @@ impl Notice<'_> {
             Self::SavedSearch { search, .. } => format!("New match for \"{search}\""),
             Self::PriceDrop { listing, .. } if th => format!("ลดราคา: {listing}"),
             Self::PriceDrop { listing, .. } => format!("Price dropped: {listing}"),
+            Self::Rental { room, news, .. } => news.title(room, lang),
             Self::Hotel { kind, .. } => match *kind {
                 "hotel_booking_received" => lang.pick(
                     "โรงแรมได้รับการจองแล้ว จ่ายมัดจำเพื่อยืนยันห้อง",
@@ -301,6 +311,7 @@ impl Notice<'_> {
         match self {
             Self::ChatMessage { preview, .. } => preview.to_string(),
             Self::ViewingCard { details, .. } | Self::Hotel { details, .. } => details.to_string(),
+            Self::Rental { news, .. } => news.body(lang),
             Self::NewInquiry { from, .. } if th => format!("{from} ส่งข้อความถึงคุณ"),
             Self::NewInquiry { from, .. } => format!("{from} sent you a message"),
             Self::InquiryReply { from, message, .. } => format!("{from}: {message}"),
