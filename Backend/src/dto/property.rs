@@ -209,6 +209,12 @@ pub struct RecordShareResponse {
     pub channel: String,
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, ToSchema)]
+pub struct SitemapItem {
+    pub slug: String,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,10 +278,4 @@ mod tests {
         assert_eq!(normalize_listing_intent(Some("sale")), "sale");
         assert_eq!(normalize_listing_intent(None), "sale");
     }
-}
-
-#[derive(Debug, Clone, Serialize, sqlx::FromRow, ToSchema)]
-pub struct SitemapItem {
-    pub slug: String,
-    pub updated_at: chrono::DateTime<chrono::Utc>,
 }
