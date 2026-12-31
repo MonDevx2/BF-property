@@ -178,20 +178,6 @@
   font-weight: 700;
 }
 
-.qr {
-  align-self: center;
-  width: 220px;
-  padding: 0.5rem;
-  border-radius: var(--radius-md);
-  background: #ffffff;
-  border: 1px solid var(--border);
-}
-
-.qr svg {
-  display: block;
-  width: 100%;
-}
-
 .center {
   text-align: center;
 }

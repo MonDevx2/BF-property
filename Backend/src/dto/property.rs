@@ -209,6 +209,12 @@ pub struct RecordShareResponse {
     pub channel: String,
 }
 
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, ToSchema)]
+pub struct SitemapItem {
+    pub slug: String,
+    pub updated_at: chrono::DateTime<chrono::Utc>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

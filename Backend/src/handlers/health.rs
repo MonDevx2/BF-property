@@ -88,5 +88,6 @@ pub async fn system_status(
         maintenance,
         announcement,
         hotels_enabled: state.config.hotels_enabled(),
+        boost_price: state.config.boost_sale.as_ref().map(|s| s.price),
     })))
 }

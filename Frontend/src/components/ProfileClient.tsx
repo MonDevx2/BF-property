@@ -46,11 +46,12 @@ export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
         'auth/request-email-verification',
         { method: 'POST' }
       );
-      setShowVerifyBox(true);
+      // Only a developer's computer without a mail server answers with the token itself
       if (res.data.verification_token) {
+        setShowVerifyBox(true);
         setVerifyToken(res.data.verification_token);
       }
-      toast(res.data.message, 'info');
+      toast(dict.verifyEmailSent, 'info');
     } catch {
       toast(dict.contactError, 'error');
     } finally {
@@ -202,6 +203,12 @@ export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
           </Link>
         ) : null}
       </div>
+
+      <p style={{ margin: '1.5rem 0 0', fontSize: '0.86rem' }}>
+        <Link href="/privacy">{dict.privacyTitle}</Link>
+        {' · '}
+        <Link href="/account/delete">{dict.deleteAccountLink}</Link>
+      </p>
     </div>
   );
 }

@@ -3,7 +3,8 @@ use crate::dto::common::{ApiResponse, MessageResponse};
 use crate::error::{AppError, AppResult};
 use crate::middleware::auth::AuthUser;
 use crate::models::alert::{NotificationItem, NotificationsResponse, SavedSearch};
-use crate::services::notification_service;
+use crate::services::push_service::PushConfig;
+use crate::services::{notification_service, push_service};
 use crate::AppState;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -116,6 +117,19 @@ pub async fn mark_all_notifications_read(
 
 #[utoipa::path(
     get,
+    path = "/api/v1/notifications/push-config",
+    tag = "Alerts",
+    responses((status = 200, description = "How this server sends push alerts", body = ApiResponse<PushConfig>))
+)]
+pub async fn push_config(
+    State(state): State<AppState>,
+) -> AppResult<Json<ApiResponse<PushConfig>>> {
+    let data = push_service::push_config(&state.pool, &state.config).await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    get,
     path = "/api/v1/notifications/devices",
     tag = "Alerts",
     security(("bearer_auth" = [])),
@@ -145,6 +159,7 @@ pub async fn register_push_device(
     req.validate().map_err(AppError::from_validation_errors)?;
     let item = notification_service::register_push_device(
         &state.pool,
+        &state.config,
         user.id,
         &req.platform,
         &req.endpoint_or_token,

@@ -34,4 +34,13 @@ pub struct UpdateAppointmentStatusRequest {
 pub struct SubscribeRequest {
     #[validate(email(message = "Invalid email format"))]
     pub email: String,
+    /// th, en or zh. Thai when left out.
+    #[serde(default)]
+    pub locale: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct NewsletterLinkRequest {
+    #[validate(length(min = 1, max = 200))]
+    pub token: String,
 }

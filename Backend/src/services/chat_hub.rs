@@ -91,6 +91,11 @@ impl ChatHub {
         true
     }
 
+    /// Closes every connection of someone who may no longer listen
+    pub async fn disconnect(&self, user_id: Uuid) {
+        self.connections.write().await.remove(&user_id);
+    }
+
     pub async fn is_online(&self, user_id: Uuid) -> bool {
         let map = self.connections.read().await;
         map.get(&user_id).map(|l| !l.is_empty()).unwrap_or(false)

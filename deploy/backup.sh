@@ -6,6 +6,11 @@ umask 077
 
 one_backup() {
     stamp=$(date +%Y%m%d-%H%M%S)
+    # A restore copies today's data first. In the same second that would replace the copy it is about to use.
+    while [ -e "/backups/db-$stamp.dump" ]; do
+        sleep 1
+        stamp=$(date +%Y%m%d-%H%M%S)
+    done
     db="/backups/db-$stamp.dump"
     photos="/backups/uploads-$stamp.tar.gz"
 

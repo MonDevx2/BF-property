@@ -39,9 +39,11 @@ export default async function AdminPage() {
             pending_appointments: 0,
             pending_reviews: 0,
             pending_applications: 0,
+            pending_boosts: 0,
           }
         }
         initialStatus={sysStatus}
+        hrmConnected={Boolean(process.env.HRM_WEB_URL)}
       />
     </div>
   );

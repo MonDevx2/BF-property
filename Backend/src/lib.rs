@@ -13,6 +13,7 @@ use crate::config::Config;
 use crate::middleware::rate_limit::{rate_limit_middleware, RateLimiter};
 use crate::openapi::ApiDoc;
 use crate::services::hotel_client::HotelClient;
+use crate::services::hrm_client::HrmClient;
 use crate::utils::mailer::Mailer;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{header, HeaderName, HeaderValue, Method};
@@ -92,11 +93,13 @@ pub fn build_router(state: AppState) -> Router {
     let auth_routes = Router::new()
         .route("/register", post(handlers::auth::register))
         .route("/login", post(handlers::auth::login))
+        .route("/hrm", post(handlers::auth::login_with_hrm))
         .route("/refresh", post(handlers::auth::refresh))
         .route("/logout", post(handlers::auth::logout))
         .route("/forgot-password", post(handlers::auth::forgot_password))
         .route("/reset-password", post(handlers::auth::reset_password))
         .route("/change-password", put(handlers::auth::change_password))
+        .route("/delete-account", post(handlers::auth::delete_account))
         .route(
             "/request-email-verification",
             post(handlers::auth::request_email_verification),
@@ -116,6 +119,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/overview", get(handlers::admin::overview))
         .route("/users", get(handlers::admin::list_users))
         .route("/users/{id}/role", patch(handlers::admin::update_user_role))
+        .route("/users/{id}/link-hrm", post(handlers::admin::link_hrm))
         .route(
             "/users/{id}/verify-agent",
             patch(handlers::admin::verify_agent),
@@ -151,6 +155,8 @@ pub fn build_router(state: AppState) -> Router {
             patch(handlers::admin::update_chat_report),
         )
         .route("/audit-logs", get(handlers::admin::list_audit_logs))
+        .route("/boost-orders", get(handlers::boosts::list_for_admin))
+        .route("/boost-orders/{id}", patch(handlers::boosts::decide))
         .route(
             "/system/settings",
             put(handlers::admin::update_system_settings),
@@ -195,6 +201,14 @@ pub fn build_router(state: AppState) -> Router {
             rate_limit_middleware,
         ));
 
+    let upload_boost_slip_route = Router::new()
+        .route("/boost-orders/{id}/slip", post(handlers::boosts::send_slip))
+        .layer(DefaultBodyLimit::max(6 * 1024 * 1024))
+        .layer(from_fn_with_state(
+            write_limiter.clone(),
+            rate_limit_middleware,
+        ));
+
     let rate_limited_write_routes = Router::new()
         .route("/hotel-bookings", post(handlers::hotels::create_booking))
         .route(
@@ -208,6 +222,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/properties/{id}/share",
             post(handlers::properties::record_share),
+        )
+        .route(
+            "/properties/{id}/boost-orders",
+            post(handlers::boosts::order),
         )
         .route(
             "/properties/{id}/boost",
@@ -240,6 +258,14 @@ pub fn build_router(state: AppState) -> Router {
             post(handlers::alerts::register_push_device),
         )
         .route("/subscriptions", post(handlers::subscriptions::subscribe))
+        .route(
+            "/subscriptions/confirm",
+            post(handlers::subscriptions::confirm),
+        )
+        .route(
+            "/subscriptions/unsubscribe",
+            post(handlers::subscriptions::unsubscribe),
+        )
         .layer(from_fn_with_state(write_limiter, rate_limit_middleware));
 
     let api_v1 = Router::new()
@@ -249,6 +275,9 @@ pub fn build_router(state: AppState) -> Router {
         .merge(upload_images_route)
         .merge(upload_avatar_route)
         .merge(upload_hotel_slip_route)
+        .merge(upload_boost_slip_route)
+        .route("/boost-orders", get(handlers::boosts::mine))
+        .route("/boost-orders/{id}", delete(handlers::boosts::cancel))
         .merge(rate_limited_write_routes)
         .route("/crm/leads", get(handlers::crm::list_leads))
         .route(
@@ -313,6 +342,7 @@ pub fn build_router(state: AppState) -> Router {
             "/properties/recommended",
             get(handlers::properties::recommended_properties),
         )
+        .route("/properties/sitemap", get(handlers::properties::sitemap))
         .route("/properties/mine", get(handlers::properties::my_properties))
         .route(
             "/properties/mine/analytics",
@@ -341,6 +371,10 @@ pub fn build_router(state: AppState) -> Router {
             patch(handlers::properties::update_status),
         )
         .route(
+            "/properties/{id}/still-available",
+            post(handlers::properties::still_available),
+        )
+        .route(
             "/properties/{id}/inquiries",
             get(handlers::inquiries::list_inquiries),
         )
@@ -361,7 +395,12 @@ pub fn build_router(state: AppState) -> Router {
             "/saved-searches/{id}",
             delete(handlers::alerts::delete_saved_search),
         )
+        .route("/users/me/locale", put(handlers::users::update_locale))
         .route("/notifications", get(handlers::alerts::list_notifications))
+        .route(
+            "/notifications/push-config",
+            get(handlers::alerts::push_config),
+        )
         .route(
             "/notifications/devices",
             get(handlers::alerts::list_push_devices),
@@ -414,6 +453,7 @@ pub fn build_router(state: AppState) -> Router {
             get(handlers::reference::transit_stations),
         )
         .layer(Extension(HotelClient::from_config(&state.config)))
+        .layer(Extension(HrmClient::from_config(&state.config)))
         .layer(from_fn_with_state(global_limiter, rate_limit_middleware));
 
     let upload_service = Router::new()

@@ -24,6 +24,8 @@ use validator::Validate;
 
 const WS_RATE_WINDOW: Duration = Duration::from_secs(10);
 const WS_RATE_MAX_COMMANDS: usize = 20;
+const WS_PING_EVERY: Duration = Duration::from_secs(30);
+const WS_SILENCE_LIMIT: Duration = Duration::from_secs(75);
 
 #[utoipa::path(
     post,
@@ -347,9 +349,20 @@ async fn handle_ws_socket(socket: WebSocket, state: AppState, user_id: Uuid) {
     }
 
     let mut cmd_times: VecDeque<Instant> = VecDeque::new();
+    let mut heartbeat = tokio::time::interval(WS_PING_EVERY);
+    let mut last_heard = Instant::now();
 
     loop {
         tokio::select! {
+            // A phone that lost its signal does not say goodbye. Without this, its owner would look
+            // online for a long time and get no push alert.
+            _ = heartbeat.tick() => {
+                if last_heard.elapsed() > WS_SILENCE_LIMIT
+                    || sender.send(Message::Ping(Vec::new().into())).await.is_err()
+                {
+                    break;
+                }
+            }
             maybe_out = rx.recv() => {
                 let Some(text) = maybe_out else { break; };
                 if sender.send(Message::Text(text.into())).await.is_err() {
@@ -358,6 +371,7 @@ async fn handle_ws_socket(socket: WebSocket, state: AppState, user_id: Uuid) {
             }
             maybe_in = receiver.next() => {
                 let Some(Ok(msg)) = maybe_in else { break; };
+                last_heard = Instant::now();
                 match msg {
                     Message::Text(raw) => {
                         let now = Instant::now();

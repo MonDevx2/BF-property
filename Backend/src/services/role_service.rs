@@ -4,6 +4,7 @@ use crate::error::{AppError, AppResult};
 use crate::middleware::auth::AuthUser;
 use crate::models::agency::{AdminRoleApplicationItem, RoleApplication};
 use crate::models::role;
+use crate::services::notice::Notice;
 use crate::services::{audit_service, notification_service};
 use serde_json::json;
 use sqlx::{PgConnection, PgPool};
@@ -14,7 +15,7 @@ pub async fn fetch_user_item(pool: &PgPool, id: Uuid) -> AppResult<AdminUserItem
         r#"
         SELECT u.id, u.email, u.display_name, u.phone, u.role, u.is_verified_agent,
                u.email_verified_at, u.last_sign_in_at, u.created_at, u.suspended_until,
-               u.suspension_reason, u.license_no,
+               u.suspension_reason, u.license_no, u.hrm_employee_id IS NOT NULL AS is_hrm,
                (SELECT COUNT(*) FROM properties p WHERE p.owner_id = u.id) AS listing_count
         FROM users u WHERE u.id = $1
         "#,
@@ -26,7 +27,7 @@ pub async fn fetch_user_item(pool: &PgPool, id: Uuid) -> AppResult<AdminUserItem
 }
 
 /// The only place that changes a role, so that the badge, the team and the sessions follow it.
-async fn apply_role(conn: &mut PgConnection, user_id: Uuid, new_role: &str) -> AppResult<()> {
+pub(crate) async fn apply_role(conn: &mut PgConnection, user_id: Uuid, new_role: &str) -> AppResult<()> {
     let old_role: String =
         sqlx::query_scalar("SELECT role FROM users WHERE id = $1 FOR UPDATE")
             .bind(user_id)
@@ -109,6 +110,16 @@ pub async fn update_user_role(
     }
 
     let mut tx = pool.begin().await?;
+    let from_hrm: Option<bool> =
+        sqlx::query_scalar("SELECT hrm_employee_id IS NOT NULL FROM users WHERE id = $1")
+            .bind(target_user_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    if from_hrm == Some(true) {
+        return Err(AppError::Conflict(
+            "BF-HRM decides the role of this account. Change it there.".to_string(),
+        ));
+    }
     apply_role(&mut tx, target_user_id, &normalized).await?;
     tx.commit().await?;
 
@@ -342,20 +353,11 @@ pub async fn decide_application(
     }
     tx.commit().await?;
 
-    let (kind, title) = if req.approve {
-        ("role_approved", "Your application was approved")
-    } else {
-        ("role_rejected", "Your application was turned down")
+    let notice = Notice::RoleDecided {
+        approved: req.approve,
+        note,
     };
-    let _ = notification_service::create_notification(
-        pool,
-        user_id,
-        kind,
-        title,
-        note.unwrap_or("Your new tools are ready to use."),
-        Some("/profile"),
-    )
-    .await;
+    notification_service::notify_or_log(pool, user_id, &notice).await;
     audit_service::log_security_event(
         pool,
         Some(admin.id),

@@ -43,6 +43,7 @@ import type {
 import { getDictionary, type Dictionary } from '@/lib/i18n';
 import { DEFAULT_EXCHANGE_RATES, formatPrice, formatRatePill } from '@/lib/currency';
 import { apiProxy, authPost } from '@/lib/api-client';
+import { stopAlertsHere } from '@/lib/push-alerts';
 import { resolveImageUrl } from '@/lib/property-helpers';
 import { isStaff } from '@/lib/roles';
 import styles from './AppShell.module.css';
@@ -77,6 +78,8 @@ interface AppContextValue {
   refreshNotificationsCount: () => Promise<void>;
   unreadChats: number;
   refreshChatsCount: () => Promise<void>;
+  /** Baht for a boost. Absent while boosts are free for agents. */
+  boostPrice?: number;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -88,6 +91,7 @@ export function useApp() {
 }
 
 const COMPARE_KEY = 'bf_compare_items';
+const LOCALE_SENT_KEY = 'bf_locale_sent';
 
 export function AppShell({
   initialUser,
@@ -97,6 +101,8 @@ export function AppShell({
   initialExchangeRates = DEFAULT_EXCHANGE_RATES,
   announcement,
   hotelsEnabled = false,
+  supportEmail = 'support@bf-property.local',
+  boostPrice,
   children,
 }: {
   initialUser: UserProfile | null;
@@ -106,6 +112,8 @@ export function AppShell({
   initialExchangeRates?: ExchangeRates;
   announcement: { active: boolean; text: string | null };
   hotelsEnabled?: boolean;
+  supportEmail?: string;
+  boostPrice?: number;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -341,6 +349,7 @@ export function AppShell({
   );
 
   const handleSignOut = async () => {
+    await stopAlertsHere().catch(() => undefined);
     await authPost('logout');
     setUser(null);
     setUnreadNotifications(0);
@@ -349,6 +358,21 @@ export function AppShell({
     router.push('/');
     router.refresh();
   };
+
+  // Mails and push alerts are written on the server, so it has to know the language too
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    const mark = `${userId}:${locale}`;
+    try {
+      if (localStorage.getItem(LOCALE_SENT_KEY) === mark) return;
+    } catch {
+      return;
+    }
+    apiProxy('users/me/locale', { method: 'PUT', body: JSON.stringify({ locale }) })
+      .then(() => localStorage.setItem(LOCALE_SENT_KEY, mark))
+      .catch(() => undefined);
+  }, [userId, locale]);
 
   const handleCookie = (accepted: boolean) => {
     try {
@@ -366,7 +390,7 @@ export function AppShell({
     try {
       await apiProxy('subscriptions', {
         method: 'POST',
-        body: JSON.stringify({ email: newsletterEmail.trim() }),
+        body: JSON.stringify({ email: newsletterEmail.trim(), locale }),
       });
       setNewsletterEmail('');
       setNewsletterState('done');
@@ -412,6 +436,7 @@ export function AppShell({
         refreshNotificationsCount,
         unreadChats,
         refreshChatsCount,
+        boostPrice,
       }}
     >
       {announcement.active && announcement.text ? (
@@ -1102,13 +1127,14 @@ export function AppShell({
               {user ? <li><Link href="/crm">{dict.navCrm}</Link></li> : null}
               <li><Link href="/compare">{dict.compareTitle}</Link></li>
               <li><Link href="/terms">{dict.footerTerms}</Link></li>
+              <li><Link href="/privacy">{dict.privacyTitle}</Link></li>
             </ul>
           </div>
 
           <div>
             <h4 className={styles.footerHeading}>{dict.footerContact}</h4>
             <p className={styles.footerText}>{dict.footerAddress}</p>
-            <p className={styles.footerText}>support@bf-property.local</p>
+            <p className={styles.footerText}>{supportEmail}</p>
           </div>
 
           <div>

@@ -1,3 +1,4 @@
+use crate::config::Config;
 use crate::dto::admin::{
     AdminListQuery, AdminOverviewResponse, AdminPropertyItem, AdminUserItem,
     UpdateSystemSettingsRequest,
@@ -8,6 +9,7 @@ use crate::error::{AppError, AppResult};
 use crate::models::role;
 use crate::models::report::{AdminReportItem, PropertyReport};
 use crate::services::audit_service::{self, SecurityAuditLog};
+use crate::services::notice::Notice;
 use crate::services::property_service::escape_like_pattern;
 use crate::services::{notification_service, property_service, review_service};
 use serde_json::json;
@@ -16,7 +18,7 @@ use std::path::Path;
 use uuid::Uuid;
 
 pub async fn get_overview(pool: &PgPool) -> AppResult<AdminOverviewResponse> {
-    let total_users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+    let total_users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")
         .fetch_one(pool)
         .await?;
     let verified_users: i64 =
@@ -56,6 +58,10 @@ pub async fn get_overview(pool: &PgPool) -> AppResult<AdminOverviewResponse> {
     )
     .fetch_one(pool)
     .await?;
+    let pending_boosts: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM boost_orders WHERE status = 'checking'")
+            .fetch_one(pool)
+            .await?;
     let pending_applications: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM role_applications WHERE status = 'pending'")
             .fetch_one(pool)
@@ -73,6 +79,7 @@ pub async fn get_overview(pool: &PgPool) -> AppResult<AdminOverviewResponse> {
         pending_appointments,
         pending_reviews,
         pending_applications,
+        pending_boosts,
     })
 }
 
@@ -84,7 +91,7 @@ pub async fn list_users(
     let limit = query.limit.unwrap_or(20).clamp(1, 100);
     let offset = ((page - 1) as i64) * (limit as i64);
 
-    let mut count_qb = QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM users u WHERE 1=1");
+    let mut count_qb = QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM users u WHERE u.deleted_at IS NULL");
     if let Some(s) = query
         .search
         .as_deref()
@@ -104,10 +111,10 @@ pub async fn list_users(
         r#"
         SELECT u.id, u.email, u.display_name, u.phone, u.role, u.is_verified_agent,
                u.email_verified_at, u.last_sign_in_at, u.created_at, u.suspended_until,
-               u.suspension_reason, u.license_no,
+               u.suspension_reason, u.license_no, u.hrm_employee_id IS NOT NULL AS is_hrm,
                COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = u.id), 0) AS listing_count
         FROM users u
-        WHERE 1=1
+        WHERE u.deleted_at IS NULL
         "#,
     );
     if let Some(s) = query
@@ -150,7 +157,7 @@ pub async fn list_properties(
     let offset = ((page - 1) as i64) * (limit as i64);
 
     let mut count_qb = QueryBuilder::<Postgres>::new(
-        "SELECT COUNT(*) FROM properties p JOIN users u ON u.id = p.owner_id WHERE 1=1",
+        "SELECT COUNT(*) FROM properties p JOIN users u ON u.id = p.owner_id WHERE u.deleted_at IS NULL",
     );
     if let Some(s) = query
         .search
@@ -190,7 +197,7 @@ pub async fn list_properties(
                p.created_at
         FROM properties p
         JOIN users u ON u.id = p.owner_id
-        WHERE 1=1
+        WHERE u.deleted_at IS NULL
         "#,
     );
     if let Some(s) = query
@@ -277,15 +284,11 @@ pub async fn set_property_verified(
         updated.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
 
     if is_verified {
-        let _ = notification_service::create_notification(
-            pool,
-            owner_id,
-            "property_verified",
-            &format!("Listing verified: {name}"),
-            "Your property has been reviewed and awarded the Verified badge.",
-            Some(&format!("/properties/{slug}")),
-        )
-        .await;
+        let notice = Notice::ListingVerified {
+            listing: &name,
+            slug: &slug,
+        };
+        notification_service::notify_or_log(pool, owner_id, &notice).await;
     }
 
     audit_service::log_security_event(
@@ -450,7 +453,7 @@ pub async fn update_system_settings(
     admin_id: Uuid,
     admin_email: &str,
     req: UpdateSystemSettingsRequest,
-    hotels_enabled: bool,
+    config: &Config,
 ) -> AppResult<SystemStatusResponse> {
     let cleaned_text = req
         .announcement_text
@@ -502,7 +505,8 @@ pub async fn update_system_settings(
             active: req.announcement_active,
             text: cleaned_text,
         },
-        hotels_enabled,
+        hotels_enabled: config.hotels_enabled(),
+        boost_price: config.boost_sale.as_ref().map(|s| s.price),
     })
 }
 

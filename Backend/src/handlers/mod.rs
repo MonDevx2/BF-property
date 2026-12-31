@@ -3,6 +3,7 @@ pub mod agency;
 pub mod agents;
 pub mod alerts;
 pub mod auth;
+pub mod boosts;
 pub mod chat;
 pub mod crm;
 pub mod favorites;

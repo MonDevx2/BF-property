@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { getPreferences } from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
 
@@ -23,7 +24,7 @@ export default async function TermsPage() {
             body: 'When publishing a listing, you confirm you own or have permission to share all property details and uploaded images without infringing third-party rights.',
           },
           {
-            title: '4. Inquiries & Privacy',
+            title: '4. Inquiries',
             body: 'Information submitted through the Contact Owner form is shared solely with the listing owner so they can respond to your inquiry.',
           },
           {
@@ -46,7 +47,7 @@ export default async function TermsPage() {
             body: '发布房源时，您需确保拥有相应房源信息与上传图片的使用权限，不得侵犯第三方合法权益。',
           },
           {
-            title: '4. 咨询与隐私保护',
+            title: '4. 咨询',
             body: '通过“联系业主”表单提交的联系信息仅发送给对应房源业主用于回复您的咨询。',
           },
           {
@@ -68,7 +69,7 @@ export default async function TermsPage() {
             body: 'ผู้ลงประกาศยืนยันว่าเป็นเจ้าของหรือมีสิทธิ์โดยชอบธรรมในการเผยแพร่ข้อมูลและรูปภาพที่อัปโหลด โดยไม่ละเมิดสิทธิ์ของบุคคลอื่น',
           },
           {
-            title: '4. การติดต่อสอบถามและความเป็นส่วนตัว',
+            title: '4. การติดต่อสอบถาม',
             body: 'ข้อมูลที่ส่งผ่านแบบฟอร์มติดต่อเจ้าของประกาศจะถูกส่งไปยังเจ้าของประกาศนั้นเท่านั้นเพื่อให้สามารถติดต่อกลับได้',
           },
           {
@@ -90,6 +91,7 @@ export default async function TermsPage() {
             <p style={{ margin: 0, color: 'var(--text-muted)', lineHeight: 1.7 }}>{s.body}</p>
           </section>
         ))}
+        <Link href="/privacy">{dict.privacyTitle}</Link>
       </div>
     </div>
   );

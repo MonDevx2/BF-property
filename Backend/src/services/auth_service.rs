@@ -2,9 +2,10 @@ use crate::config::Config;
 use crate::dto::auth::{AuthResponse, LoginRequest, RegisterRequest};
 use crate::error::{AppError, AppResult};
 use crate::models::user::{UserProfile, UserRow};
+use crate::services::notice::Lang;
 use crate::services::{audit_service, user_service};
 use crate::utils::jwt::{create_access_token, generate_opaque_token, hash_token};
-use crate::utils::mailer::Mailer;
+use crate::utils::mailer::{Letter, Mailer};
 use crate::utils::password::{
     hash_password_async, validate_password_strength, verify_dummy_async, verify_password_async,
 };
@@ -31,6 +32,25 @@ pub async fn ensure_not_suspended(pool: &PgPool, user_id: Uuid) -> AppResult<()>
         ))),
         _ => Ok(()),
     }
+}
+
+/// For a person whose identity something else already proved
+pub(crate) async fn open_session(
+    pool: &PgPool,
+    config: &Config,
+    user_id: Uuid,
+) -> AppResult<AuthResponse> {
+    let user: UserRow = sqlx::query_as(
+        r#"
+        UPDATE users SET last_sign_in_at = NOW() WHERE id = $1
+        RETURNING id, email, password_hash, display_name, photo_url, phone, gender, birthday,
+                  role, token_version, email_verified_at, bio, agency_name, license_no, is_verified_agent, response_rate, last_sign_in_at, created_at, updated_at
+        "#,
+    )
+    .bind(user_id)
+    .fetch_one(pool)
+    .await?;
+    issue_token_pair(pool, config, user).await
 }
 
 async fn issue_token_pair(
@@ -379,12 +399,14 @@ pub async fn forgot_password(
     email: &str,
 ) -> AppResult<Option<String>> {
     let normalized = email.trim().to_ascii_lowercase();
-    let user: Option<(Uuid,)> = sqlx::query_as("SELECT id FROM users WHERE email = $1")
-        .bind(&normalized)
-        .fetch_optional(pool)
-        .await?;
+    let user: Option<(Uuid, String)> =
+        // Staff from BF-HRM have no password here, and a new one would get around BF-HRM
+        sqlx::query_as("SELECT id, locale FROM users WHERE email = $1 AND hrm_employee_id IS NULL")
+            .bind(&normalized)
+            .fetch_optional(pool)
+            .await?;
 
-    let Some((user_id,)) = user else {
+    let Some((user_id, locale)) = user else {
         return Ok(None);
     };
 
@@ -409,14 +431,34 @@ pub async fn forgot_password(
     .execute(pool)
     .await?;
 
-    let body = format!(
-        "We received a password reset request for your BF-property account.\n\n\
-        Use this reset token within 1 hour:\n{raw_token}\n\n\
-        If you did not request this, you can safely ignore this email."
+    // After the # so that the token stays out of server logs and of the Referer header
+    let lang = Lang::of(&locale);
+    mailer.send_soon(
+        &normalized,
+        Letter {
+            subject: lang
+                .pick("BF-property: ตั้งรหัสผ่านใหม่", "BF-property: Set a new password")
+                .to_string(),
+            paragraphs: vec![lang
+                .pick(
+                    "มีการขอตั้งรหัสผ่านใหม่ให้บัญชีนี้ กดปุ่มด้านล่างเพื่อตั้งรหัสผ่าน ลิงก์ใช้ได้ 1 ชั่วโมงและใช้ได้ครั้งเดียว",
+                    "Someone asked to set a new password for this account. The button below opens the page. It works once, for 1 hour.",
+                )
+                .to_string()],
+            button: Some((
+                lang.pick("ตั้งรหัสผ่านใหม่", "Set a new password").to_string(),
+                format!("/auth/reset-password#token={raw_token}"),
+            )),
+            small_print: Some(
+                lang.pick(
+                    "ถ้าคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านเดิมยังใช้ได้",
+                    "If this was not you, do nothing. Your password stays the same.",
+                )
+                .to_string(),
+            ),
+            ..Letter::default()
+        },
     );
-    mailer
-        .send_email(&normalized, "BF-property Password Reset", &body)
-        .await;
 
     audit_service::log_security_event(
         pool,
@@ -549,14 +591,14 @@ pub async fn request_email_verification(
     user_id: Uuid,
     email: &str,
 ) -> AppResult<Option<String>> {
-    let already: Option<(Option<chrono::DateTime<Utc>>,)> =
-        sqlx::query_as("SELECT email_verified_at FROM users WHERE id = $1")
+    let account: Option<(bool, String)> =
+        sqlx::query_as("SELECT email_verified_at IS NOT NULL, locale FROM users WHERE id = $1")
             .bind(user_id)
             .fetch_optional(pool)
             .await?;
-    if let Some((Some(_),)) = already {
+    let Some((false, locale)) = account else {
         return Ok(None);
-    }
+    };
 
     // Invalidate previous unused verification tokens for this user.
     let _ = sqlx::query(
@@ -579,12 +621,33 @@ pub async fn request_email_verification(
     .execute(pool)
     .await?;
 
-    let body = format!(
-        "Welcome to BF-property!\n\nVerify your email using this token within 24 hours:\n{raw_token}\n"
+    let lang = Lang::of(&locale);
+    mailer.send_soon(
+        email,
+        Letter {
+            subject: lang
+                .pick("BF-property: ยืนยันอีเมลของคุณ", "BF-property: Confirm your email")
+                .to_string(),
+            paragraphs: vec![lang
+                .pick(
+                    "กดปุ่มด้านล่างเพื่อยืนยันว่าอีเมลนี้เป็นของคุณ ลิงก์ใช้ได้ 24 ชั่วโมง",
+                    "Press the button below to confirm that this email is yours. It works for 24 hours.",
+                )
+                .to_string()],
+            button: Some((
+                lang.pick("ยืนยันอีเมล", "Confirm email").to_string(),
+                format!("/auth/verify-email#token={raw_token}"),
+            )),
+            small_print: Some(
+                lang.pick(
+                    "ถ้าคุณไม่ได้สมัคร BF-property ไม่ต้องทำอะไร",
+                    "If you did not sign up at BF-property, do nothing.",
+                )
+                .to_string(),
+            ),
+            ..Letter::default()
+        },
     );
-    mailer
-        .send_email(email, "BF-property: Verify your email", &body)
-        .await;
 
     if matches!(config.app_env.as_str(), "development" | "test") && !mailer.is_configured() {
         Ok(Some(raw_token))

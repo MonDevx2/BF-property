@@ -1,16 +1,18 @@
 use crate::dto::auth::{
-    AuthResponse, ChangePasswordRequest, EmailVerificationResponse, ForgotPasswordRequest,
+    AuthResponse, ChangePasswordRequest, DeleteAccountRequest, EmailVerificationResponse,
+    ForgotPasswordRequest, HrmLoginRequest,
     LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest, ResetPasswordRequest,
     VerifyEmailRequest,
 };
 use crate::dto::common::{ApiResponse, MessageResponse};
 use crate::error::{AppError, AppResult};
 use crate::middleware::auth::{AuthUser, OptionalAuthUser};
-use crate::services::auth_service;
+use crate::services::hrm_client::HrmClient;
+use crate::services::{account_service, auth_service, staff_service};
 use crate::AppState;
 use axum::extract::State;
 use axum::http::StatusCode;
-use axum::Json;
+use axum::{Extension, Json};
 use validator::Validate;
 
 #[utoipa::path(
@@ -161,6 +163,59 @@ pub async fn change_password(
         message: "Password updated successfully.".to_string(),
         reset_token: None,
     })))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/hrm",
+    tag = "Auth",
+    request_body = HrmLoginRequest,
+    responses(
+        (status = 200, description = "A staff member signed in with BF-HRM", body = ApiResponse<AuthResponse>),
+        (status = 401, description = "The ticket was used before or is too old"),
+        (status = 404, description = "BF-HRM is not connected"),
+        (status = 409, description = "An account with this email has to be linked first"),
+        (status = 503, description = "BF-HRM cannot be reached")
+    )
+)]
+pub async fn login_with_hrm(
+    State(state): State<AppState>,
+    Extension(hrm): Extension<HrmClient>,
+    Json(req): Json<HrmLoginRequest>,
+) -> AppResult<Json<ApiResponse<AuthResponse>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let session = staff_service::sign_in(&state.pool, &state.config, &hrm, &req.ticket).await?;
+    Ok(Json(ApiResponse::new(session)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/auth/delete-account",
+    tag = "Auth",
+    security(("bearer_auth" = [])),
+    request_body = DeleteAccountRequest,
+    responses(
+        (status = 204, description = "The account and its personal data are deleted"),
+        (status = 400, description = "Password incorrect"),
+        (status = 409, description = "The only admin cannot leave")
+    )
+)]
+pub async fn delete_account(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Json(req): Json<DeleteAccountRequest>,
+) -> AppResult<StatusCode> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    account_service::delete_account(
+        &state.pool,
+        &state.config.upload_dir,
+        &state.mailer,
+        user.id,
+        &req.password,
+    )
+    .await?;
+    state.chat_hub.disconnect(user.id).await;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(

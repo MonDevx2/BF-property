@@ -7,8 +7,8 @@ import { apiProxy, ClientApiError } from '@/lib/api-client';
 import {
   amountDue, bookedRoomName, fill, formatBaht, formatDay, formatMoment, hasPendingSlip, hotelStatus, todayAtHotel,
 } from '@/lib/hotel';
-import { buildQrSvgPath, encodeQrMatrix } from '@/lib/qr-svg';
 import { useApp } from './AppShell';
+import { QrCode } from './QrCode';
 import styles from './Hotel.module.css';
 
 const REFRESH_MS = 30_000;
@@ -250,17 +250,6 @@ function Pay({ booking, r, onChange }: { booking: HotelBooking; r: HotelReservat
         </>
       )}
     </section>
-  );
-}
-
-function QrCode({ text, label }: { text: string; label: string }) {
-  const { path, viewSize } = buildQrSvgPath(encodeQrMatrix(text), 4);
-  return (
-    <div className={styles.qr}>
-      <svg viewBox={`0 0 ${viewSize} ${viewSize}`} role="img" aria-label={label} shapeRendering="crispEdges">
-        <path d={path} fill="#000000" />
-      </svg>
-    </div>
   );
 }
 

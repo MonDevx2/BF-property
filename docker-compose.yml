@@ -58,15 +58,24 @@ services:
       LISTING_REVIEW: ${LISTING_REVIEW:-true}
       BFHOTEL_API_URL: ${BFHOTEL_API_URL:-}
       BFHOTEL_API_KEY: ${BFHOTEL_API_KEY:-}
+      HRM_API_URL: ${HRM_API_URL:-}
+      HRM_SERVICE_KEY: ${HRM_SERVICE_KEY:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-noreply@bf-property.local}
+      SITE_URL: ${SITE_URL:-http://localhost:3000}
+      NEWSLETTER_WEEKDAY: ${NEWSLETTER_WEEKDAY:-}
+      LISTING_CHECK_DAYS: ${LISTING_CHECK_DAYS:-60}
+      BOOST_PROMPTPAY_ID: ${BOOST_PROMPTPAY_ID:-}
+      BOOST_PRICE: ${BOOST_PRICE:-}
+      FCM_SERVICE_ACCOUNT_FILE: ${FCM_SERVICE_ACCOUNT_FILE:-}
     ports:
       - "${API_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
     volumes:
       - api_uploads:/app/uploads
+      - ./deploy/keys:/keys:ro
 
   web:
     build:
@@ -85,6 +94,8 @@ services:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
       API_INTERNAL_URL: http://api:8080/api/v1
       SITE_URL: ${SITE_URL:-http://localhost:3000}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@bf-property.local}
+      HRM_WEB_URL: ${HRM_WEB_URL:-}
       WEB_PROXY_SECRET: ${WEB_PROXY_SECRET:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:

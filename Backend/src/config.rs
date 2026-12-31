@@ -1,5 +1,13 @@
+use crate::utils::promptpay::is_valid_id;
 use std::env;
 use std::path::PathBuf;
+
+/// Where the money for a boost goes, and the price in baht
+#[derive(Debug, Clone)]
+pub struct BoostSale {
+    pub promptpay_id: String,
+    pub price: i32,
+}
 
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -14,6 +22,8 @@ pub struct Config {
     pub upload_dir: PathBuf,
     pub seed_assets_dir: PathBuf,
     pub public_base_url: String,
+    /// Where people open the web app. Links in mails and push alerts start with it.
+    pub web_base_url: String,
     pub seed_demo_data: bool,
     pub rate_limit_per_minute: u64,
     pub auth_rate_limit_per_minute: u64,
@@ -26,11 +36,24 @@ pub struct Config {
     /// BFhotel behind BF-API-GATEWAY. Without both values, hotel booking is off.
     pub bfhotel_api_url: Option<String>,
     pub bfhotel_api_key: Option<String>,
+    /// BF-HRM behind BF-API-GATEWAY, for staff who sign in with their BF-HRM account. Both or neither.
+    pub hrm_api_url: Option<String>,
+    pub hrm_service_key: Option<String>,
     pub smtp_host: Option<String>,
     pub smtp_port: u16,
     pub smtp_user: Option<String>,
     pub smtp_pass: Option<String>,
     pub smtp_from: String,
+    /// The key file of a Firebase project. Android and iOS only take push alerts through Firebase.
+    pub fcm_service_account_file: Option<PathBuf>,
+    /// Days until an owner is asked whether a listing is still available. 0 never asks.
+    pub listing_check_days: i32,
+    /// Boosts cost money when set, and are free for agents when not
+    pub boost_sale: Option<BoostSale>,
+    /// The day of the weekly newsletter, 1 for Monday to 7 for Sunday. Off when not set.
+    pub newsletter_weekday: Option<u32>,
+    /// Set by tests only: a push service on this computer
+    pub push_test_host: Option<String>,
 }
 
 impl Config {
@@ -72,6 +95,11 @@ impl Config {
         );
         let public_base_url =
             env::var("PUBLIC_BASE_URL").unwrap_or_else(|_| format!("http://localhost:{api_port}"));
+        let web_base_url = env::var("SITE_URL")
+            .ok()
+            .map(|s| s.trim().trim_end_matches('/').to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "http://localhost:3000".to_string());
         let seed_demo_data = env::var("SEED_DEMO_DATA")
             .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(app_env == "development");
@@ -139,6 +167,7 @@ impl Config {
             upload_dir,
             seed_assets_dir,
             public_base_url,
+            web_base_url,
             seed_demo_data,
             rate_limit_per_minute,
             auth_rate_limit_per_minute,
@@ -149,11 +178,44 @@ impl Config {
             listing_review,
             bfhotel_api_url,
             bfhotel_api_key,
+            hrm_api_url: env::var("HRM_API_URL")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            hrm_service_key: env::var("HRM_SERVICE_KEY")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
             smtp_host,
             smtp_port,
             smtp_user,
             smtp_pass,
             smtp_from,
+            fcm_service_account_file: env::var("FCM_SERVICE_ACCOUNT_FILE")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .map(PathBuf::from),
+            listing_check_days: env::var("LISTING_CHECK_DAYS")
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .unwrap_or(60),
+            boost_sale: env::var("BOOST_PROMPTPAY_ID")
+                .ok()
+                .map(|id| id.trim().to_string())
+                .filter(|id| !id.is_empty())
+                .map(|promptpay_id| BoostSale {
+                    promptpay_id,
+                    // A missing price becomes 0, which validate_security refuses
+                    price: env::var("BOOST_PRICE")
+                        .ok()
+                        .and_then(|v| v.trim().parse().ok())
+                        .unwrap_or(0),
+                }),
+            newsletter_weekday: env::var("NEWSLETTER_WEEKDAY")
+                .ok()
+                .and_then(|v| v.trim().parse().ok())
+                .filter(|day| (1..=7).contains(day)),
+            push_test_host: None,
         }
     }
 
@@ -166,6 +228,17 @@ impl Config {
             return Err(
                 "Set both BFHOTEL_API_URL and BFHOTEL_API_KEY, or neither of them".to_string(),
             );
+        }
+        if self.hrm_api_url.is_some() != self.hrm_service_key.is_some() {
+            return Err("Set both HRM_API_URL and HRM_SERVICE_KEY, or neither of them".to_string());
+        }
+        if let Some(sale) = &self.boost_sale {
+            if !is_valid_id(&sale.promptpay_id) {
+                return Err("BOOST_PROMPTPAY_ID must be a mobile number, a 13-digit tax ID or a 15-digit e-wallet".to_string());
+            }
+            if sale.price < 1 {
+                return Err("Set BOOST_PRICE to the price of a boost in whole baht".to_string());
+            }
         }
         if self.app_env.eq_ignore_ascii_case("production") {
             let secret_lower = self.jwt_secret.to_ascii_lowercase();
@@ -214,6 +287,7 @@ impl Config {
             upload_dir,
             seed_assets_dir: PathBuf::from("./seed_assets"),
             public_base_url: "http://localhost:8080".to_string(),
+            web_base_url: "http://localhost:3000".to_string(),
             seed_demo_data: false,
             rate_limit_per_minute: 1000,
             auth_rate_limit_per_minute: 1000,
@@ -225,11 +299,18 @@ impl Config {
             listing_review: false,
             bfhotel_api_url: None,
             bfhotel_api_key: None,
+            hrm_api_url: None,
+            hrm_service_key: None,
             smtp_host: None,
             smtp_port: 1025,
             smtp_user: None,
             smtp_pass: None,
             smtp_from: "noreply@bf-property.local".to_string(),
+            fcm_service_account_file: None,
+            listing_check_days: 60,
+            boost_sale: None,
+            newsletter_weekday: None,
+            push_test_host: None,
         }
     }
 }

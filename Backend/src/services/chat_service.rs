@@ -4,6 +4,7 @@ use crate::models::chat::{
     BlockedUserItem, ChatMessageDto, ChatReportItem, ChatRoomSummary, ChatRoomsListResponse,
 };
 use crate::services::chat_hub::ChatHub;
+use crate::services::notice::Notice;
 use crate::services::notification_service;
 use crate::services::property_service::escape_like_pattern;
 use crate::utils::upload::is_safe_upload_url;
@@ -84,7 +85,7 @@ SELECT r.id, r.property_id, p.name AS property_name, p.slug AS property_slug,
            SELECT 1 FROM user_blocks ub
            WHERE ub.blocker_id = CASE WHEN r.buyer_id = $1 THEN r.seller_id ELSE r.buyer_id END
              AND ub.blocked_id = $1
-       ) AS is_blocked_by_counterpart,
+       ) OR b.deleted_at IS NOT NULL OR s.deleted_at IS NOT NULL AS is_blocked_by_counterpart,
        r.last_message_preview, r.last_message_at,
        COALESCE((
            SELECT COUNT(*) FROM chat_messages m
@@ -104,7 +105,7 @@ pub async fn is_blocked_between(pool: &PgPool, user_a: Uuid, user_b: Uuid) -> Ap
             SELECT 1 FROM user_blocks
             WHERE (blocker_id = $1 AND blocked_id = $2)
                OR (blocker_id = $2 AND blocked_id = $1)
-        )
+        ) OR EXISTS (SELECT 1 FROM users WHERE id IN ($1, $2) AND deleted_at IS NOT NULL)
         "#,
     )
     .bind(user_a)
@@ -571,25 +572,20 @@ pub async fn send_rich_message(
     )
     .await;
 
-    let link = format!("/chat?room={room_id}");
-    let notif_title = format!("New message from {sender_name}");
+    let notice = Notice::ChatMessage {
+        from: &sender_name,
+        preview: &preview,
+        room_id,
+    };
     if !hub.is_online(counterpart_id).await {
-        let _ = notification_service::create_notification(
-            pool,
-            counterpart_id,
-            "chat_message",
-            &notif_title,
-            &preview,
-            Some(&link),
-        )
-        .await;
+        notification_service::notify_or_log(pool, counterpart_id, &notice).await;
     } else {
         hub.send_to_user(
             counterpart_id,
             &ChatWsEvent::Notification {
-                title: notif_title,
-                body: preview,
-                link: Some(link),
+                title: notice.title(notification_service::lang_of(pool, counterpart_id).await),
+                body: preview.clone(),
+                link: Some(notice.link()),
             },
         )
         .await;
@@ -671,21 +667,12 @@ pub async fn update_viewing_card_status(
     } else {
         buyer_id
     };
-    let status_label = if status == "confirmed" {
-        "confirmed"
-    } else {
-        "declined"
+    let notice = Notice::ViewingCard {
+        confirmed: status == "confirmed",
+        details: &updated.body,
+        room_id,
     };
-    let link = format!("/chat?room={room_id}");
-    let _ = notification_service::create_notification(
-        pool,
-        counterpart_id,
-        "viewing_update",
-        &format!("Viewing appointment {status_label}"),
-        &updated.body,
-        Some(&link),
-    )
-    .await;
+    notification_service::notify_or_log(pool, counterpart_id, &notice).await;
 
     Ok(updated)
 }

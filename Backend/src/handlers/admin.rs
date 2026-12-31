@@ -9,12 +9,13 @@ use crate::error::{AppError, AppResult};
 use crate::middleware::auth::{AdminUser, StaffUser};
 use crate::models::role;
 use crate::models::report::{AdminReportItem, PropertyReport};
-use crate::services::{admin_service, review_service, role_service};
+use crate::services::hrm_client::HrmClient;
+use crate::services::{admin_service, review_service, role_service, staff_service};
 use crate::services::audit_service::SecurityAuditLog;
 use crate::AppState;
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::Json;
+use axum::{Extension, Json};
 use uuid::Uuid;
 use validator::Validate;
 
@@ -211,10 +212,31 @@ pub async fn update_system_settings(
         admin.id,
         &admin.email,
         req,
-        state.config.hotels_enabled(),
+        &state.config,
     )
     .await?;
     Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/admin/users/{id}/link-hrm",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "User UUID")),
+    responses(
+        (status = 204, description = "From now on this person signs in with BF-HRM"),
+        (status = 404, description = "Nobody in BF-HRM has this email and access to BF-property")
+    )
+)]
+pub async fn link_hrm(
+    State(state): State<AppState>,
+    Extension(hrm): Extension<HrmClient>,
+    AdminUser(admin): AdminUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<StatusCode> {
+    staff_service::link(&state.pool, &hrm, admin.id, &admin.email, id).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(

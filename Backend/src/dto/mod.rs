@@ -2,6 +2,7 @@ pub mod admin;
 pub mod agency;
 pub mod alert;
 pub mod auth;
+pub mod boost;
 pub mod chat;
 pub mod common;
 pub mod crm;

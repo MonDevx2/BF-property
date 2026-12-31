@@ -7,7 +7,8 @@ use crate::models::hotel::{
     HotelBooking, HotelCancellationQuote, HotelPromptPayQr, HotelReservation,
 };
 use crate::services::hotel_client::HotelClient;
-use crate::services::notification_service::create_notification;
+use crate::services::notice::Notice;
+use crate::services::notification_service::notify_or_log;
 use crate::utils::mailer::Mailer;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde_json::json;
@@ -277,11 +278,8 @@ async fn save(
     Ok(Some((owner, known)))
 }
 
-/// What the guest should hear about, as a notification kind and an English title.
-fn news(
-    known: Option<&HotelReservation>,
-    fresh: &HotelReservation,
-) -> Vec<(&'static str, &'static str)> {
+/// What the guest should hear about, as notification kinds. Their words are in notice.rs.
+fn news(known: Option<&HotelReservation>, fresh: &HotelReservation) -> Vec<&'static str> {
     let payments =
         |r: &HotelReservation, s: &str| r.payments.iter().filter(|p| p.status == s).count();
     let refunds =
@@ -291,26 +289,16 @@ fn news(
     let mut news = Vec::new();
     match (was, fresh.status.as_str()) {
         // The answer to the booking request got lost, so the guest was told to wait
-        ("SENDING", "PENDING") => news.push((
-            "hotel_booking_received",
-            "The hotel has your booking. Pay the deposit to keep the room",
-        )),
-        ("SENDING" | "PENDING", "CONFIRMED") => {
-            news.push(("hotel_confirmed", "Your hotel booking is confirmed"))
-        }
-        (was, "CANCELLED") if was != "CANCELLED" => {
-            news.push(("hotel_cancelled", "Your hotel booking was cancelled"))
-        }
+        ("SENDING", "PENDING") => news.push("hotel_booking_received"),
+        ("SENDING" | "PENDING", "CONFIRMED") => news.push("hotel_confirmed"),
+        (was, "CANCELLED") if was != "CANCELLED" => news.push("hotel_cancelled"),
         _ => {}
     }
     if payments(fresh, "FAILED") > known.map_or(0, |k| payments(k, "FAILED")) {
-        news.push((
-            "hotel_slip_rejected",
-            "The hotel could not accept your payment slip",
-        ));
+        news.push("hotel_slip_rejected");
     }
     if refunds(fresh, "COMPLETED") > known.map_or(0, |k| refunds(k, "COMPLETED")) {
-        news.push(("hotel_refunded", "The hotel has sent your refund"));
+        news.push("hotel_refunded");
     }
     news
 }
@@ -328,28 +316,20 @@ async fn save_and_tell(pool: &PgPool, mailer: &Mailer, fresh: &HotelReservation)
         fresh.check_in_date,
         fresh.check_out_date
     );
-    for (kind, title) in news(known.as_ref(), fresh) {
-        tell(pool, mailer, booking, kind, title, &body).await;
+    for kind in news(known.as_ref(), fresh) {
+        tell(pool, mailer, booking, kind, &body).await;
     }
     Ok(())
 }
 
-async fn tell(pool: &PgPool, mailer: &Mailer, to: Owner, kind: &str, title: &str, body: &str) {
-    let link = format!("/hotel-bookings/{}", to.booking_id);
-    if let Err(e) = create_notification(pool, to.user_id, kind, title, body, Some(&link)).await {
-        tracing::error!(error = %e, "Could not write a hotel notification");
-    }
-    let email: Result<String, _> = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
-        .bind(to.user_id)
-        .fetch_one(pool)
-        .await;
-    if let Ok(email) = email {
-        let (mailer, subject, body) = (
-            mailer.clone(),
-            format!("BF-property: {title}"),
-            body.to_string(),
-        );
-        tokio::spawn(async move { mailer.send_email(&email, &subject, &body).await });
+async fn tell(pool: &PgPool, mailer: &Mailer, to: Owner, kind: &'static str, details: &str) {
+    let notice = Notice::Hotel {
+        kind,
+        details,
+        booking_id: to.booking_id,
+    };
+    if let Some(reader) = notify_or_log(pool, to.user_id, &notice).await {
+        mailer.send_notice(&reader.email, reader.lang(), &notice);
     }
 }
 
@@ -413,8 +393,7 @@ pub async fn sync(pool: &PgPool, hotel: &HotelClient, mailer: &Mailer) -> AppRes
             booking_id: b.id,
         };
         let body = format!("{} – {}", b.check_in_date, b.check_out_date);
-        let title = "The hotel did not receive your booking, please book again";
-        tell(pool, mailer, to, "hotel_booking_failed", title, &body).await;
+        tell(pool, mailer, to, "hotel_booking_failed", &body).await;
     }
     Ok(())
 }

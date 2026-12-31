@@ -1,7 +1,9 @@
 use bf_property_api::config::Config;
-use bf_property_api::services::hotel_booking_service;
 use bf_property_api::services::hotel_client::HotelClient;
-use bf_property_api::services::role_service;
+use bf_property_api::services::hrm_client::HrmClient;
+use bf_property_api::services::{
+    hotel_booking_service, jobs, push_service, role_service, staff_service,
+};
 use bf_property_api::utils::mailer::Mailer;
 use bf_property_api::{build_router, db, AppState};
 use std::net::SocketAddr;
@@ -68,6 +70,9 @@ async fn main() {
         HotelClient::from_config(&config),
         mailer.clone(),
     );
+    staff_service::start_sync(pool.clone(), HrmClient::from_config(&config));
+    push_service::start(pool.clone(), &config, mailer.clone());
+    jobs::start(pool.clone(), config.clone(), mailer.clone());
     let state = AppState {
         pool,
         config: config.clone(),

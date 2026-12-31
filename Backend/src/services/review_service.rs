@@ -5,6 +5,7 @@ use crate::error::{AppError, AppResult};
 use crate::middleware::auth::AuthUser;
 use crate::models::property::PropertyDto;
 use crate::models::role;
+use crate::services::notice::Notice;
 use crate::services::{
     admin_service, audit_service, notification_service, property_service, role_service,
 };
@@ -92,24 +93,19 @@ pub async fn review_listing(
         ));
     };
 
-    let (kind, title, body, link) = if req.approve {
-        (
-            "listing_approved",
-            format!("Listing published: {name}"),
-            "Your listing passed the review and is now public.".to_string(),
-            format!("/properties/{slug}"),
-        )
+    let notice = if req.approve {
+        Notice::ListingApproved {
+            listing: &name,
+            slug: &slug,
+        }
     } else {
-        (
-            "listing_rejected",
-            format!("Listing needs changes: {name}"),
-            note.clone().unwrap_or_default(),
-            format!("/listings/{property_id}/edit"),
-        )
+        Notice::ListingRejected {
+            listing: &name,
+            note: note.as_deref().unwrap_or_default(),
+            id: property_id,
+        }
     };
-    let _ =
-        notification_service::create_notification(pool, owner_id, kind, &title, &body, Some(&link))
-            .await;
+    notification_service::notify_or_log(pool, owner_id, &notice).await;
 
     audit_service::log_security_event(
         pool,

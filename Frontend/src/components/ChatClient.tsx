@@ -25,11 +25,11 @@ import type {
   ChatMessage,
   ChatRoomSummary,
   ChatRoomsListResponse,
-  PushSubscriptionItem,
 } from '@/lib/types';
 import { useApp } from './AppShell';
 import { apiProxy } from '@/lib/api-client';
 import { getPublicApiBase, resolveImageUrl } from '@/lib/property-helpers';
+import { usePushAlerts } from '@/lib/push-alerts';
 import styles from './ChatClient.module.css';
 
 interface ChatClientProps {
@@ -70,8 +70,7 @@ export function ChatClient({ initialRooms, initialRoomId }: ChatClientProps) {
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('spam');
   const [reportDetails, setReportDetails] = useState('');
-  const [pushDeviceId, setPushDeviceId] = useState<string | null>(null);
-  const [pushBusy, setPushBusy] = useState(false);
+  const push = usePushAlerts(user?.id);
 
   const wsRef = useRef<WebSocket | null>(null);
   const activeRoomRef = useRef<string | null>(activeRoomId);
@@ -104,17 +103,6 @@ export function ChatClient({ initialRooms, initialRoomId }: ChatClientProps) {
   const scrollToBottom = useCallback(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, []);
-
-  // Load existing web push subscription state
-  useEffect(() => {
-    if (!user) return;
-    apiProxy<ApiResponse<PushSubscriptionItem[]>>('notifications/devices')
-      .then((res) => {
-        const webDev = (res?.data ?? []).find((d) => d.platform === 'web' && d.enabled);
-        setPushDeviceId(webDev?.id ?? null);
-      })
-      .catch(() => undefined);
-  }, [user]);
 
   const markRoomRead = useCallback(
     async (roomId: string) => {
@@ -566,33 +554,10 @@ export function ChatClient({ initialRooms, initialRoomId }: ChatClientProps) {
   };
 
   const handleTogglePush = async () => {
-    setPushBusy(true);
-    try {
-      if (pushDeviceId) {
-        await apiProxy(`notifications/devices/${pushDeviceId}`, { method: 'DELETE' });
-        setPushDeviceId(null);
-        toast(dict.chatPushDisabled, 'info');
-      } else {
-        if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-          await Notification.requestPermission().catch(() => undefined);
-        }
-        const endpoint = `https://bf-property.local/webpush/${user?.id ?? 'anon'}-${Date.now()}`;
-        const res = await apiProxy<ApiResponse<PushSubscriptionItem>>('notifications/devices', {
-          method: 'POST',
-          body: JSON.stringify({
-            platform: 'web',
-            endpoint_or_token: endpoint,
-            enabled: true,
-          }),
-        });
-        if (res?.data?.id) setPushDeviceId(res.data.id);
-        toast(dict.chatPushEnabled, 'success');
-      }
-    } catch {
-      toast(dict.contactError, 'error');
-    } finally {
-      setPushBusy(false);
-    }
+    const change = await push.toggle();
+    if (change === 'on') toast(dict.chatPushEnabled, 'success');
+    else if (change === 'off') toast(dict.chatPushDisabled, 'info');
+    else toast(change === 'blocked' ? dict.pushBlocked : dict.contactError, 'error');
   };
 
   const openRoom = (id: string) => {
@@ -869,16 +834,19 @@ export function ChatClient({ initialRooms, initialRoomId }: ChatClientProps) {
                 >
                   <Search size={15} />
                 </button>
-                <button
-                  type="button"
-                  className={`${styles.actionBtn} ${pushDeviceId ? styles.actionBtnActive : ''}`}
-                  title={dict.chatPushAlerts}
-                  aria-label={dict.chatPushAlerts}
-                  disabled={pushBusy}
-                  onClick={() => void handleTogglePush()}
-                >
-                  {pushDeviceId ? <Bell size={15} /> : <BellOff size={15} />}
-                </button>
+                {push.state === 'on' || push.state === 'off' ? (
+                  <button
+                    type="button"
+                    className={`${styles.actionBtn} ${push.state === 'on' ? styles.actionBtnActive : ''}`}
+                    title={dict.chatPushAlerts}
+                    aria-label={dict.chatPushAlerts}
+                    aria-pressed={push.state === 'on'}
+                    disabled={push.busy}
+                    onClick={() => void handleTogglePush()}
+                  >
+                    {push.state === 'on' ? <Bell size={15} /> : <BellOff size={15} />}
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className={`${styles.actionBtn} ${activeRoom.is_blocked_by_me ? styles.actionBtnDanger : ''}`}

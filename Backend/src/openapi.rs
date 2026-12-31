@@ -5,7 +5,7 @@ use crate::dto::admin::{
 };
 use crate::dto::alert::CreateSavedSearchRequest;
 use crate::dto::auth::{
-    AuthResponse, ChangePasswordRequest, EmailVerificationResponse, ForgotPasswordRequest,
+    AuthResponse, ChangePasswordRequest, DeleteAccountRequest, EmailVerificationResponse, ForgotPasswordRequest, HrmLoginRequest,
     LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest, ResetPasswordRequest,
     VerifyEmailRequest,
 };
@@ -20,16 +20,17 @@ use crate::dto::common::{
 use crate::dto::crm::{CreateAgentReviewRequest, CreateLeadRequest, UpdateLeadRequest};
 use crate::dto::hotel::{CancelHotelBookingRequest, CreateHotelBookingRequest, HotelSlipForm};
 use crate::dto::inquiry::{
-    CreateInquiryReplyRequest, CreateInquiryRequest, SubscribeRequest,
+    CreateInquiryReplyRequest, CreateInquiryRequest, NewsletterLinkRequest, SubscribeRequest,
     UpdateAppointmentStatusRequest,
 };
+use crate::dto::boost::{AdminBoostOrder, BoostOrder, BoostPayment, DecideBoostOrderRequest};
 use crate::dto::property::{
     BoostPropertyRequest, CreatePropertyRequest, FavoriteToggleResponse, OwnerAnalyticsResponse,
-    PropertyAnalyticsItem, RecordShareRequest, RecordShareResponse, UpdatePropertyStatusRequest,
+    PropertyAnalyticsItem, RecordShareRequest, RecordShareResponse, SitemapItem, UpdatePropertyStatusRequest,
     UploadImagesResponse,
 };
 use crate::dto::report::{CreatePropertyReportRequest, UpdateReportStatusRequest};
-use crate::dto::user::UpdateProfileRequest;
+use crate::dto::user::{UpdateLocaleRequest, UpdateProfileRequest};
 use crate::error::{ErrorBody, ErrorResponse};
 use crate::handlers;
 use crate::models::alert::{NotificationItem, NotificationsResponse, SavedSearch};
@@ -55,6 +56,7 @@ use crate::models::transit::TransitStation;
 use crate::models::user::UserProfile;
 use crate::services::audit_service::SecurityAuditLog;
 use crate::services::exchange_rate_service::ExchangeRatesDto;
+use crate::services::push_service::PushConfig;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 
@@ -95,10 +97,13 @@ impl Modify for SecurityAddon {
         handlers::auth::forgot_password,
         handlers::auth::reset_password,
         handlers::auth::change_password,
+        handlers::auth::delete_account,
+        handlers::auth::login_with_hrm,
         handlers::auth::request_email_verification,
         handlers::auth::verify_email,
         handlers::users::get_me,
         handlers::users::update_me,
+        handlers::users::update_locale,
         handlers::users::upload_avatar,
         handlers::agents::list_agents,
         handlers::agents::get_agent,
@@ -121,6 +126,14 @@ impl Modify for SecurityAddon {
         handlers::properties::create_property,
         handlers::properties::update_property,
         handlers::properties::update_status,
+        handlers::properties::still_available,
+        handlers::boosts::order,
+        handlers::boosts::mine,
+        handlers::boosts::send_slip,
+        handlers::boosts::cancel,
+        handlers::boosts::list_for_admin,
+        handlers::boosts::decide,
+        handlers::properties::sitemap,
         handlers::properties::delete_property,
         handlers::properties::record_share,
         handlers::properties::price_history,
@@ -152,6 +165,7 @@ impl Modify for SecurityAddon {
         handlers::alerts::list_notifications,
         handlers::alerts::mark_notification_read,
         handlers::alerts::mark_all_notifications_read,
+        handlers::alerts::push_config,
         handlers::alerts::list_push_devices,
         handlers::alerts::register_push_device,
         handlers::alerts::delete_push_device,
@@ -159,6 +173,7 @@ impl Modify for SecurityAddon {
         handlers::admin::overview,
         handlers::admin::list_users,
         handlers::admin::update_user_role,
+        handlers::admin::link_hrm,
         handlers::admin::verify_agent,
         handlers::admin::list_properties,
         handlers::admin::verify_property,
@@ -198,6 +213,8 @@ impl Modify for SecurityAddon {
         handlers::admin::update_bank_rate,
         handlers::admin::delete_bank_rate,
         handlers::subscriptions::subscribe,
+        handlers::subscriptions::confirm,
+        handlers::subscriptions::unsubscribe,
         handlers::reference::provinces,
         handlers::reference::options,
         handlers::reference::exchange_rates,
@@ -220,16 +237,24 @@ impl Modify for SecurityAddon {
         ForgotPasswordRequest,
         ResetPasswordRequest,
         ChangePasswordRequest,
+        DeleteAccountRequest,
+        HrmLoginRequest,
         VerifyEmailRequest,
         EmailVerificationResponse,
         AuthResponse,
         UpdateProfileRequest,
+        UpdateLocaleRequest,
         ImageItem,
         NearbyPlace,
         PropertyDto,
+        SitemapItem,
         CreatePropertyRequest,
         UpdatePropertyStatusRequest,
         BoostPropertyRequest,
+        AdminBoostOrder,
+        BoostOrder,
+        BoostPayment,
+        DecideBoostOrderRequest,
         RecordShareRequest,
         RecordShareResponse,
         FavoriteToggleResponse,
@@ -309,6 +334,8 @@ impl Modify for SecurityAddon {
         UpsertBankRateRequest,
         Subscription,
         SubscribeRequest,
+        NewsletterLinkRequest,
+        PushConfig,
         LabeledOption,
         ReferenceOptions,
         ExchangeRatesDto,

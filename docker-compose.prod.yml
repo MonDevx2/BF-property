@@ -22,6 +22,7 @@ services:
       TRUST_PROXY: "true"
       CORS_ORIGINS: https://${DOMAIN:?set DOMAIN in .env.production}
       PUBLIC_BASE_URL: https://${DOMAIN}
+      SITE_URL: https://${DOMAIN}
       SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env.production}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_FROM: ${SMTP_FROM:?set SMTP_FROM in .env.production}
@@ -42,6 +43,7 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: https://${DOMAIN}
       SITE_URL: https://${DOMAIN}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:?set SUPPORT_EMAIL in .env.production}
       WEB_PROXY_SECRET: ${WEB_PROXY_SECRET}
       COOKIE_SECURE: "true"
 
@@ -63,6 +65,12 @@ services:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    # So that "up" ends when the site answers, and not when the container has only started
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   # Copies the database and the photos every night into BACKUP_DIR
   backup:
