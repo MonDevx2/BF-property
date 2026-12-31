@@ -26,7 +26,22 @@ export const ALLOWED_PROXY_PREFIXES = new Set([
   'hotels',
   'hotel-bookings',
   'boost-orders',
+  'rentals',
+  'rental-bills',
+  'rental-repairs',
 ]);
+
+/** Paths that take photos or files as a form. Every other body has to be JSON. */
+export function isUploadPath(segments: string[]): boolean {
+  const [area, id, part] = segments;
+  return (
+    area === 'uploads' ||
+    (area === 'users' && id === 'me' && part === 'avatar') ||
+    (area === 'hotel-bookings' && part === 'slips') ||
+    ((area === 'boost-orders' || area === 'rental-bills') && part === 'slip') ||
+    (area === 'rentals' && (part === 'files' || part === 'repairs'))
+  );
+}
 
 export function validateProxyPath(segments: string[]): string | null {
   if (!Array.isArray(segments) || segments.length === 0 || segments.length > 8) {
