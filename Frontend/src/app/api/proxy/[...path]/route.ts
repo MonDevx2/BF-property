@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { clientIpHeaders } from '@/lib/client-ip';
 import {
+  readBody,
   setAuthCookies,
   tryRefreshToken,
   validateProxyPath,
@@ -43,23 +44,16 @@ async function forward(req: NextRequest, context: { params: Promise<{ path: stri
   const uploadRoute = isUploadPath(path);
   const maxBytes = uploadRoute ? MAX_UPLOAD_BODY : MAX_JSON_BODY;
 
-  const contentLength = Number(req.headers.get('content-length') || '0');
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    return NextResponse.json(
-      { error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds allowed size' } },
-      { status: 413 }
-    );
-  }
-
   let rawBody: ArrayBuffer | undefined;
   if (hasBody) {
-    rawBody = await req.arrayBuffer();
-    if (rawBody.byteLength > maxBytes) {
+    const body = await readBody(req, maxBytes);
+    if (!body) {
       return NextResponse.json(
         { error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds allowed size' } },
         { status: 413 }
       );
     }
+    rawBody = body;
     if (rawBody.byteLength > 0) {
       const validType = uploadRoute
         ? contentType.startsWith('multipart/form-data') || contentType.startsWith('application/json')

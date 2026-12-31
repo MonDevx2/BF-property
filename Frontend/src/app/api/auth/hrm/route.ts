@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { API_INTERNAL_BASE, isSecureRequest, setAuthCookies, verifyCsrfOrigin } from '@/lib/bff-helpers';
+import { API_INTERNAL_BASE, isSecureRequest, readJson, setAuthCookies, verifyCsrfOrigin } from '@/lib/bff-helpers';
 import { clientIpHeaders } from '@/lib/client-ip';
 
 const STATE_COOKIE = 'bf_hrm_state';
@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
   const refuse = (status: number, code: string) =>
     NextResponse.json({ error: { code, message: 'Sign-in refused' } }, { status });
   if (!verifyCsrfOrigin(req)) return refuse(403, 'CSRF_FORBIDDEN');
-  const body = await req.json().catch(() => null);
+  const body = await readJson(req);
   const state = req.cookies.get(STATE_COOKIE)?.value;
   // Without this, a made-up link could sign a visitor in to somebody else's account
   if (!state || typeof body?.ticket !== 'string' || body.state !== state) return refuse(401, 'STATE_MISMATCH');

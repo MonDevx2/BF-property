@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { isSecureRequest, verifyCsrfOrigin } from '@/lib/bff-helpers';
+import { isSecureRequest, readJson, verifyCsrfOrigin } from '@/lib/bff-helpers';
 
 export async function POST(req: NextRequest) {
   if (!verifyCsrfOrigin(req)) {
@@ -8,7 +8,7 @@ export async function POST(req: NextRequest) {
       { status: 403 }
     );
   }
-  const body = await req.json().catch(() => ({}));
+  const body = (await readJson(req)) ?? {};
   const res = NextResponse.json({ data: { ok: true } }, { status: 200 });
   const opts = {
     path: '/',
