@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { clientIpHeaders } from '@/lib/client-ip';
-import { API_INTERNAL_BASE, setAuthCookies, verifyCsrfOrigin } from '@/lib/bff-helpers';
+import { API_INTERNAL_BASE, readJson, setAuthCookies, verifyCsrfOrigin } from '@/lib/bff-helpers';
 
 export async function POST(req: NextRequest) {
   if (!verifyCsrfOrigin(req)) {
@@ -9,7 +9,7 @@ export async function POST(req: NextRequest) {
       { status: 403 }
     );
   }
-  const body = await req.json().catch(() => null);
+  const body = await readJson(req);
   const r = await fetch(`${API_INTERNAL_BASE}/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...clientIpHeaders(req.headers) },

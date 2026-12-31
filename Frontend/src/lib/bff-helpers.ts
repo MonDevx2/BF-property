@@ -59,6 +59,45 @@ export function validateProxyPath(segments: string[]): string | null {
   }
 }
 
+/**
+ * Reads a body and stops as soon as it is over `max`, or gives null. Content-Length alone is not
+ * enough to go by, because a request does not have to say how long it is.
+ */
+export async function readBody(req: NextRequest, max: number): Promise<ArrayBuffer | null> {
+  if (Number(req.headers.get('content-length') ?? 0) > max) return null;
+  const reader = req.body?.getReader();
+  if (!reader) return new ArrayBuffer(0);
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.byteLength;
+  }
+  return all.buffer;
+}
+
+/** A small JSON body, or null when it is too large or not JSON. */
+export async function readJson(req: NextRequest) {
+  const body = await readBody(req, 16 * 1024);
+  try {
+    return body && JSON.parse(new TextDecoder().decode(body));
+  } catch {
+    return null;
+  }
+}
+
 export function verifyCsrfOrigin(req: NextRequest): boolean {
   const method = req.method.toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
