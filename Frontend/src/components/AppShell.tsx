@@ -99,6 +99,7 @@ export function AppShell({
   initialExchangeRates = DEFAULT_EXCHANGE_RATES,
   announcement,
   hotelsEnabled = false,
+  supportEmail = 'support@bf-property.local',
   children,
 }: {
   initialUser: UserProfile | null;
@@ -108,6 +109,7 @@ export function AppShell({
   initialExchangeRates?: ExchangeRates;
   announcement: { active: boolean; text: string | null };
   hotelsEnabled?: boolean;
+  supportEmail?: string;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -1120,13 +1122,14 @@ export function AppShell({
               {user ? <li><Link href="/crm">{dict.navCrm}</Link></li> : null}
               <li><Link href="/compare">{dict.compareTitle}</Link></li>
               <li><Link href="/terms">{dict.footerTerms}</Link></li>
+              <li><Link href="/privacy">{dict.privacyTitle}</Link></li>
             </ul>
           </div>
 
           <div>
             <h4 className={styles.footerHeading}>{dict.footerContact}</h4>
             <p className={styles.footerText}>{dict.footerAddress}</p>
-            <p className={styles.footerText}>support@bf-property.local</p>
+            <p className={styles.footerText}>{supportEmail}</p>
           </div>
 
           <div>

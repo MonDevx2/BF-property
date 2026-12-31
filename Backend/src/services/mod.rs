@@ -1,3 +1,4 @@
+pub mod account_service;
 pub mod admin_service;
 pub mod agency_service;
 pub mod audit_service;

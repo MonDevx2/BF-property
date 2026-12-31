@@ -97,6 +97,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/forgot-password", post(handlers::auth::forgot_password))
         .route("/reset-password", post(handlers::auth::reset_password))
         .route("/change-password", put(handlers::auth::change_password))
+        .route("/delete-account", post(handlers::auth::delete_account))
         .route(
             "/request-email-verification",
             post(handlers::auth::request_email_verification),

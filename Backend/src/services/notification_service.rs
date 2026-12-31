@@ -3,6 +3,7 @@ use crate::dto::alert::CreateSavedSearchRequest;
 use crate::error::{AppError, AppResult};
 use crate::models::alert::{NotificationItem, NotificationsResponse, SavedSearch};
 use crate::models::property::PropertyDto;
+use crate::services::account_service::is_deleted_address;
 use crate::services::notice::{Lang, Notice};
 use crate::services::push_service;
 use crate::utils::mailer::Mailer;
@@ -40,6 +41,9 @@ pub async fn notify(pool: &PgPool, user_id: Uuid, notice: &Notice<'_>) -> AppRes
         .fetch_optional(pool)
         .await?
         .ok_or_else(|| AppError::NotFound("User not found".to_string()))?;
+    if is_deleted_address(&reader.email) {
+        return Ok(reader);
+    }
     let lang = reader.lang();
     sqlx::query(
         "INSERT INTO notifications (user_id, kind, title, body, link) VALUES ($1, $2, $3, $4, $5)",

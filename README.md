@@ -173,6 +173,7 @@ scripts/server.sh up                     # เปิดทั้งระบบ�
 | `SMTP_HOST` / `SMTP_PORT` | *(ว่าง)* / `1025` | เซิร์ฟเวอร์ส่งอีเมล (ใช้ Mailpit ตอนพัฒนา) |
 | `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | *(ว่าง)* / *(ว่าง)* / `noreply@bf-property.local` | บัญชีของผู้ให้บริการส่งอีเมล และที่อยู่ผู้ส่ง |
 | `SITE_URL` | `http://localhost:3000` | ที่อยู่เว็บที่คนพิมพ์เข้า ใช้ในลิงก์ของอีเมล sitemap การ์ดแชร์ และ QR ของโบรชัวร์ |
+| `SUPPORT_EMAIL` | `support@bf-property.local` | อีเมลที่แสดงท้ายเว็บ |
 | `NEWSLETTER_WEEKDAY` | *(ว่าง)* | วันที่ส่งจดหมายข่าว 1 คือวันจันทร์ 7 คือวันอาทิตย์ เว้นว่างถ้าไม่ส่ง |
 | `FCM_SERVICE_ACCOUNT_FILE` | *(ว่าง)* | ไฟล์กุญแจ Firebase สำหรับแจ้งเตือนในแอปมือถือ การแจ้งเตือนบนเว็บไม่ต้องใช้ |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | ที่อยู่ API ฝั่งเบราว์เซอร์ |

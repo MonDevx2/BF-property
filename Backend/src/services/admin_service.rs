@@ -17,7 +17,7 @@ use std::path::Path;
 use uuid::Uuid;
 
 pub async fn get_overview(pool: &PgPool) -> AppResult<AdminOverviewResponse> {
-    let total_users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
+    let total_users: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE deleted_at IS NULL")
         .fetch_one(pool)
         .await?;
     let verified_users: i64 =
@@ -85,7 +85,7 @@ pub async fn list_users(
     let limit = query.limit.unwrap_or(20).clamp(1, 100);
     let offset = ((page - 1) as i64) * (limit as i64);
 
-    let mut count_qb = QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM users u WHERE 1=1");
+    let mut count_qb = QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM users u WHERE u.deleted_at IS NULL");
     if let Some(s) = query
         .search
         .as_deref()
@@ -108,7 +108,7 @@ pub async fn list_users(
                u.suspension_reason, u.license_no,
                COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = u.id), 0) AS listing_count
         FROM users u
-        WHERE 1=1
+        WHERE u.deleted_at IS NULL
         "#,
     );
     if let Some(s) = query
@@ -151,7 +151,7 @@ pub async fn list_properties(
     let offset = ((page - 1) as i64) * (limit as i64);
 
     let mut count_qb = QueryBuilder::<Postgres>::new(
-        "SELECT COUNT(*) FROM properties p JOIN users u ON u.id = p.owner_id WHERE 1=1",
+        "SELECT COUNT(*) FROM properties p JOIN users u ON u.id = p.owner_id WHERE u.deleted_at IS NULL",
     );
     if let Some(s) = query
         .search
@@ -191,7 +191,7 @@ pub async fn list_properties(
                p.created_at
         FROM properties p
         JOIN users u ON u.id = p.owner_id
-        WHERE 1=1
+        WHERE u.deleted_at IS NULL
         "#,
     );
     if let Some(s) = query

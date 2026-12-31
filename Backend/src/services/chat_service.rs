@@ -85,7 +85,7 @@ SELECT r.id, r.property_id, p.name AS property_name, p.slug AS property_slug,
            SELECT 1 FROM user_blocks ub
            WHERE ub.blocker_id = CASE WHEN r.buyer_id = $1 THEN r.seller_id ELSE r.buyer_id END
              AND ub.blocked_id = $1
-       ) AS is_blocked_by_counterpart,
+       ) OR b.deleted_at IS NOT NULL OR s.deleted_at IS NOT NULL AS is_blocked_by_counterpart,
        r.last_message_preview, r.last_message_at,
        COALESCE((
            SELECT COUNT(*) FROM chat_messages m
@@ -105,7 +105,7 @@ pub async fn is_blocked_between(pool: &PgPool, user_a: Uuid, user_b: Uuid) -> Ap
             SELECT 1 FROM user_blocks
             WHERE (blocker_id = $1 AND blocked_id = $2)
                OR (blocker_id = $2 AND blocked_id = $1)
-        )
+        ) OR EXISTS (SELECT 1 FROM users WHERE id IN ($1, $2) AND deleted_at IS NOT NULL)
         "#,
     )
     .bind(user_a)

@@ -685,6 +685,16 @@ export const th = {
   pushTurnOff: 'ปิดแจ้งเตือน',
   pushUnsupported: 'เบราว์เซอร์นี้ยังไม่รองรับ บน iPhone ให้เพิ่มเว็บนี้ไปที่หน้าจอโฮมก่อน',
   pushBlocked: 'เบราว์เซอร์ปิดกั้นการแจ้งเตือนของเว็บนี้ เปิดได้ในการตั้งค่าของเบราว์เซอร์',
+  privacyTitle: 'นโยบายความเป็นส่วนตัว',
+  deleteAccountTitle: 'ลบบัญชี BF-property',
+  deleteAccountHow: 'เข้าสู่ระบบ แล้วยืนยันด้วยรหัสผ่านในหน้านี้ ในแอปมือถือทำได้ที่ ตั้งค่า > ลบบัญชี',
+  deleteAccountFinal: 'ลบแล้วกู้คืนไม่ได้',
+  deleteAccountPassword: 'รหัสผ่านของคุณ',
+  deleteAccountBtn: 'ลบบัญชีถาวร',
+  deleteAccountLink: 'ลบบัญชี',
+  deleteAccountDone: 'ลบบัญชีของคุณแล้ว',
+  deleteAccountWrongPassword: 'รหัสผ่านไม่ถูกต้อง',
+  deleteAccountLastAdmin: 'คุณเป็นแอดมินคนเดียว ให้สิทธิ์แอดมินกับบัญชีอื่นก่อน',
 };
 
 export type Dictionary = Record<keyof typeof th, string>;

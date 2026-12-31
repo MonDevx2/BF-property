@@ -236,7 +236,7 @@ pub async fn mail_unread_chats(pool: &PgPool, mailer: &Mailer) -> AppResult<usiz
             JOIN chat_rooms r ON r.id = m.room_id
             JOIN users s ON s.id = m.sender_id
             JOIN users u ON u.id = CASE WHEN m.sender_id = r.buyer_id THEN r.seller_id ELSE r.buyer_id END
-            WHERE m.read_at IS NULL
+            WHERE m.read_at IS NULL AND u.deleted_at IS NULL
               AND m.created_at BETWEEN NOW() - INTERVAL '1 day' AND NOW() - make_interval(mins => $1)
               AND NOT EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = u.id AND p.enabled)
             GROUP BY r.id, u.id, s.id

@@ -24,7 +24,7 @@
    scripts/server.sh init your-domain.com
    ```
 
-3. เปิดไฟล์ `.env.production` แล้วเติมค่า `SMTP_HOST` `SMTP_USER` `SMTP_PASS` และ `SMTP_FROM`
+3. เปิดไฟล์ `.env.production` แล้วเติมค่า `SMTP_HOST` `SMTP_USER` `SMTP_PASS` `SMTP_FROM` และ `SUPPORT_EMAIL` (อีเมลที่แสดงท้ายเว็บ)
 
 4. เปิดระบบ ครั้งแรกจะใช้เวลา build ถ้าค่าที่จำเป็นยังไม่ครบ คำสั่งจะหยุดและบอกชื่อค่านั้น
 
@@ -75,6 +75,10 @@ scripts/server.sh restore 20270131-030000   # กู้คืนจากเว�
 3. รัน `scripts/server.sh up` อีกครั้ง จากนั้นระบบจะส่งไฟล์ใหม่ทุกชั่วโมง
 
 ไฟล์สำรองมีข้อมูลส่วนตัวของผู้ใช้ ปลายทางต้องไม่เปิดให้คนอื่นอ่าน
+
+## ก่อนเปิดให้คนทั่วไปใช้
+
+อ่านหน้า `/privacy` และแก้ให้ตรงกับธุรกิจของคุณ ข้อความอยู่ที่ `Frontend/src/lib/privacy-text.ts` ถ้าจะลง Google Play ให้ใส่ `https://your-domain.com/privacy` เป็นนโยบายความเป็นส่วนตัว และ `https://your-domain.com/account/delete` เป็นหน้าขอลบบัญชี
 
 ## แอปมือถือ
 

@@ -1189,15 +1189,23 @@ async fn delete_property_row_and_files(
     upload_dir: &Path,
     existing: PropertyRow,
 ) -> AppResult<()> {
-    let outside: Vec<ImageItem> =
-        serde_json::from_value(existing.outside_images).unwrap_or_default();
-    let inside: Vec<ImageItem> = serde_json::from_value(existing.inside_images).unwrap_or_default();
-
     sqlx::query("DELETE FROM properties WHERE id = $1")
         .bind(existing.id)
         .execute(pool)
         .await?;
+    remove_unused_images(pool, upload_dir, existing.outside_images, existing.inside_images).await;
+    Ok(())
+}
 
+/// Deletes the files of a listing that is gone, except those that something else still shows
+pub async fn remove_unused_images(
+    pool: &PgPool,
+    upload_dir: &Path,
+    outside: serde_json::Value,
+    inside: serde_json::Value,
+) {
+    let outside: Vec<ImageItem> = serde_json::from_value(outside).unwrap_or_default();
+    let inside: Vec<ImageItem> = serde_json::from_value(inside).unwrap_or_default();
     for img in outside.into_iter().chain(inside) {
         if !is_upload_still_referenced(pool, &img.original).await {
             remove_local_upload_if_owned(upload_dir, &img.original).await;
@@ -1207,5 +1215,4 @@ async fn delete_property_row_and_files(
             remove_local_upload_if_owned(upload_dir, &img.thumbnail).await;
         }
     }
-    Ok(())
 }

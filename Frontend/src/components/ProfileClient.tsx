@@ -203,6 +203,12 @@ export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
           </Link>
         ) : null}
       </div>
+
+      <p style={{ margin: '1.5rem 0 0', fontSize: '0.86rem' }}>
+        <Link href="/privacy">{dict.privacyTitle}</Link>
+        {' · '}
+        <Link href="/account/delete">{dict.deleteAccountLink}</Link>
+      </p>
     </div>
   );
 }

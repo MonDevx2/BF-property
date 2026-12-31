@@ -163,6 +163,8 @@ export function SignUpForm({ next = '/' }: { next?: string }) {
         </Link>
         {' · '}
         <Link href="/terms">{dict.footerTerms}</Link>
+        {' · '}
+        <Link href="/privacy">{dict.privacyTitle}</Link>
       </p>
     </form>
   );

@@ -1,4 +1,5 @@
 use crate::config::Config;
+use crate::services::account_service::is_deleted_address;
 use crate::services::notice::{Lang, Notice};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::message::MultiPart;
@@ -84,6 +85,9 @@ impl Mailer {
 
     /// Sends without making the caller wait. A slow mail server must not slow down a page.
     pub fn send_soon(&self, to: &str, letter: Letter) {
+        if is_deleted_address(to) {
+            return;
+        }
         let (mailer, to) = (self.clone(), to.to_string());
         tokio::spawn(async move {
             let turn = mailer.turns.clone().acquire_owned().await;
