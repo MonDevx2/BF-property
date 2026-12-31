@@ -7,6 +7,8 @@ pub mod chat_service;
 pub mod crm_service;
 pub mod exchange_rate_service;
 pub mod favorite_service;
+pub mod hotel_booking_service;
+pub mod hotel_client;
 pub mod inquiry_service;
 pub mod market_service;
 pub mod notification_service;

@@ -2,14 +2,16 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, Bell, Bookmark, CheckCheck, MessageSquare, TrendingDown } from 'lucide-react';
+import { BadgeCheck, BedDouble, Bell, Bookmark, CheckCheck, MessageSquare, TrendingDown } from 'lucide-react';
 import type { AppNotification, NotificationsResponse } from '@/lib/types';
 import type { Dictionary } from '@/lib/i18n/dictionaries/th';
 import { useApp } from './AppShell';
 import { apiProxy } from '@/lib/api-client';
+import { formatMoment } from '@/lib/hotel';
 import { sanitizeInternalLink } from '@/lib/property-helpers';
 
 function kindIcon(kind: string) {
+  if (kind.startsWith('hotel_')) return <BedDouble size={18} color="var(--accent)" />;
   switch (kind) {
     case 'price_drop':
       return <TrendingDown size={18} color="#dc2626" />;
@@ -37,11 +39,17 @@ function kindTitle(kind: string, dict: Dictionary): string | undefined {
     role_rejected: dict.notifRoleRejected,
     agency_invitation: dict.notifAgencyInvitation,
     lead_transferred: dict.notifLeadTransferred,
+    hotel_booking_received: dict.notifHotelReceived,
+    hotel_confirmed: dict.notifHotelConfirmed,
+    hotel_cancelled: dict.notifHotelCancelled,
+    hotel_slip_rejected: dict.notifHotelSlipRejected,
+    hotel_refunded: dict.notifHotelRefunded,
+    hotel_booking_failed: dict.notifHotelFailed,
   }[kind];
 }
 
 export function NotificationsClient({ initial }: { initial: NotificationsResponse }) {
-  const { dict, refreshNotificationsCount, toast } = useApp();
+  const { dict, locale, refreshNotificationsCount, toast } = useApp();
   const [items, setItems] = useState<AppNotification[]>(initial.items);
 
   const markRead = async (id: string) => {
@@ -94,7 +102,7 @@ export function NotificationsClient({ initial }: { initial: NotificationsRespons
               <div style={{ fontWeight: 700 }}>{kindTitle(n.kind, dict) ?? n.title}</div>
               <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: 2 }}>{n.body}</div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', marginTop: 4 }}>
-                {new Date(n.created_at).toLocaleString()}
+                {formatMoment(n.created_at, locale)}
               </div>
             </div>
             <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
@@ -108,7 +116,7 @@ export function NotificationsClient({ initial }: { initial: NotificationsRespons
                       if (!n.is_read) void markRead(n.id);
                     }}
                   >
-                    {dict.exploreListings}
+                    {n.kind.startsWith('hotel_') ? dict.hotelViewBooking : dict.exploreListings}
                   </Link>
                 ) : null;
               })()}

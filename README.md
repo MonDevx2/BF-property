@@ -37,6 +37,11 @@ BF-property เป็นเว็บประกาศอสังหาริ�
 - ดูประวัติราคา รีวิวนายหน้า (เฉพาะคนที่เคยติดต่อจริง) และพิมพ์โบรชัวร์ A4 พร้อม QR Code
 - แสดงราคาเป็น THB, USD หรือ CNY ตามอัตราแลกเปลี่ยนล่าสุด
 
+**จองห้องพัก BFhotel**
+- ค้นหาห้องว่างตามวันและจำนวนคน เห็นราคารวม มัดจำ และเงื่อนไขก่อนจอง
+- จอง จ่ายมัดจำด้วย QR พร้อมเพย์ของโรงแรม ส่งสลิป และยกเลิกพร้อมดูยอดเงินคืนได้ในหน้าเดียว
+- แจ้งเตือนเมื่อโรงแรมยืนยัน ยกเลิก ไม่รับสลิป หรือคืนเงิน
+
 **สำหรับผู้ขายและนายหน้า**
 - ลงประกาศผ่านฟอร์ม 3 ขั้นตอน: ข้อมูลทรัพย์, ปักหมุดแผนที่, อัปโหลดรูปภายนอกและภายใน (หมวดละไม่เกิน 5 รูป รูปละไม่เกิน 5 MB), ลิงก์ทัวร์ 360° หรือวิดีโอ
 - ดันประกาศ (Featured Boost) 7 วัน และดูสถิติการเข้าชมในหน้า My Properties
@@ -151,12 +156,32 @@ cd Frontend && npm ci && npm run dev   # หรือ make web  (เปิดอ
 | `WEB_PROXY_SECRET` | *(ว่าง)* | ตั้งค่าเดียวกันทั้ง API และเว็บ เพื่อแยกโควตาคำขอตามผู้ใช้เว็บแต่ละคน ใช้เมื่อเว็บอยู่หลัง reverse proxy ที่เติม `X-Forwarded-For` |
 | `API_BIND` / `WEB_BIND` | `127.0.0.1` | ที่อยู่ที่ Docker Compose เปิดให้เข้า ตั้งเป็น `0.0.0.0` ถ้าต้องการเปิดจากเครื่องอื่น |
 | `LISTING_REVIEW` | `true` | ตรวจประกาศก่อนขึ้นเว็บ ตั้งเป็น `false` ถ้าต้องการให้ประกาศขึ้นทันที |
+| `API_PORT` / `WEB_PORT` / `POSTGRES_PORT` | `8080` / `3000` / `5432` | port ที่ Docker Compose เปิด เปลี่ยนได้ถ้าชนกับโปรเจกต์อื่น |
+| `BFHOTEL_API_URL` / `BFHOTEL_API_KEY` | *(ว่าง)* | เปิดการจองห้องพัก BFhotel ดู[วิธีเชื่อมกับ BFhotel](#เชื่อมกับ-bfhotel) |
+| `HOTEL_IMAGE_ORIGINS` | `https://images.unsplash.com` | เว็บที่เก็บรูปห้องของโรงแรม คั่นด้วยเว้นวรรค มีผลตอน build เว็บ |
 | `UPLOAD_DIR` | `./uploads` | โฟลเดอร์เก็บรูปที่อัปโหลด |
 | `SMTP_HOST` / `SMTP_PORT` | *(ว่าง)* / `1025` | เซิร์ฟเวอร์ส่งอีเมล (ใช้ Mailpit ตอนพัฒนา) |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | ที่อยู่ API ฝั่งเบราว์เซอร์ |
 | `API_INTERNAL_URL` | `http://localhost:8080/api/v1` | ที่อยู่ API สำหรับ SSR และ BFF |
 
 รายการทั้งหมดอยู่ใน [docs/TECHNICAL_DOCS.md](docs/TECHNICAL_DOCS.md)
+
+### เชื่อมกับ BFhotel
+
+BF-property เรียก BFhotel ผ่าน [BF-API-GATEWAY](https://github.com/MonDevx2/BF-API-GATEWAY) ถ้าไม่ตั้งค่า เมนูโรงแรมจะไม่แสดง และส่วนอื่นทำงานตามปกติ
+
+1. ฝั่ง BFhotel ตั้ง `PARTNER_API_KEY` เป็นค่าสุ่มอย่างน้อย 32 ตัวอักษร เช่นจาก `openssl rand -hex 32`
+2. ฝั่ง BF-property ใส่ใน `.env`
+
+   ```env
+   BFHOTEL_API_URL=http://bf-gateway:8090/hotel
+   BFHOTEL_API_KEY=ค่าเดียวกับ PARTNER_API_KEY
+   ```
+
+   ถ้ารัน API นอก Docker ใช้ `http://localhost:8090/hotel`
+3. เปิดระบบใหม่ แล้วเมนู **โรงแรม** จะขึ้นบนเว็บและในแอป
+
+ถ้าเปิดทั้งสองระบบบนเครื่องเดียวกัน ให้เปลี่ยน port ของระบบใดระบบหนึ่งก่อน เพราะค่าเริ่มต้นซ้ำกัน
 
 ## API โดยสรุป
 
@@ -172,6 +197,7 @@ Base path: `/api/v1` ดูสเปกแบบโต้ตอบได้ท�
 | ทีมนายหน้าและการสมัคร | `POST /role-applications`, `GET /role-applications/mine`, `GET/PUT /agency`, `POST /agency/members`, `DELETE /agency/members/{user_id}`, `GET /agency/invitations`, `POST /agency/invitations/{agency_id}`, `GET /agency/leads`, `POST /agency/leads/{id}/transfer` |
 | อัปโหลด | `POST /uploads/images?category=outside\|inside\|avatars\|chat` |
 | รายการโปรด แจ้งเตือน และสอบถาม | `/favorites`, `/saved-searches`, `/notifications`, `/properties/{id}/inquiries`, `/inquiries/{id}/replies` |
+| โรงแรม | `GET /hotels`, `GET /hotels/search`, `GET/POST /hotel-bookings`, `GET /hotel-bookings/{id}`, `GET /hotel-bookings/{id}/{promptpay-qr,cancellation-quote}`, `POST /hotel-bookings/{id}/{slips,cancel}` |
 | ผู้ดูแลระบบ | `/admin/overview`, `/admin/users`, `/admin/properties`, `/admin/bank-rates`, `/admin/reports`, `/admin/chat-reports`, `/admin/audit-logs`, `/admin/role-applications`, `PATCH /admin/properties/{id}/review`, `PATCH /admin/users/{id}/suspend` |
 | ข้อมูลอ้างอิง | `GET /reference/{exchange-rates,provinces,options,bank-rates,transit-stations,price-estimate}`, `GET /health`, `GET /health/ready` |
 
@@ -218,6 +244,7 @@ npm audit --audit-level=moderate && npm run typecheck && npm test && npm run bui
 
 | เวอร์ชัน | การเปลี่ยนแปลงหลัก |
 | :--- | :--- |
+| v2.8 | ค้นหาและจองห้องพัก BFhotel ผ่าน BF-API-GATEWAY |
 | v2.7 | ตรวจประกาศก่อนขึ้นเว็บ, บัญชี 5 แบบ, สมัครเป็นนายหน้า, ทีมนายหน้า, ระงับบัญชีชั่วคราว |
 | v2.5 | Financial Suite 4 แบบ, ค้นหาตามรัศมีสถานีรถไฟฟ้า, ประวัติราคา, รีวิวนายหน้า, โบรชัวร์ QR, Agent CRM และ `.ics`, ปรับ Navbar |
 | v2.4 | แชร์ไปโซเชียล 5 ช่องทาง, การ์ด OG ของนายหน้า, ตั้งค่าอัตราดอกเบี้ยธนาคารไทย |

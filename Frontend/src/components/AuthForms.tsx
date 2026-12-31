@@ -7,7 +7,12 @@ import { useApp } from './AppShell';
 import { apiProxy, authPost } from '@/lib/api-client';
 import type { ApiResponse, UserProfile } from '@/lib/types';
 
-export function SignInForm() {
+function withNext(path: string, next: string): string {
+  return next === '/' ? path : `${path}?next=${encodeURIComponent(next)}`;
+}
+
+/** `next` is the page that asked the visitor to sign in. */
+export function SignInForm({ next = '/' }: { next?: string }) {
   const router = useRouter();
   const { dict, setUser, toast } = useApp();
   const [email, setEmail] = useState('');
@@ -26,7 +31,7 @@ export function SignInForm() {
       });
       setUser(res.data.user);
       toast(dict.signInTitle, 'success');
-      router.push('/');
+      router.push(next);
       router.refresh();
     } catch (err) {
       // The API gives the end date in English: "suspended until 2027-01-07 10:00 UTC"
@@ -65,7 +70,7 @@ export function SignInForm() {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', color: 'var(--text-muted)' }}>
         <Link href="/auth/reset-password">{dict.resetPasswordTitle}</Link>
-        <Link href="/auth/signup" style={{ color: 'var(--primary)', fontWeight: 600 }}>
+        <Link href={withNext('/auth/signup', next)} style={{ color: 'var(--primary)', fontWeight: 600 }}>
           {dict.navSignUp}
         </Link>
       </div>
@@ -77,7 +82,7 @@ export function SignInForm() {
   );
 }
 
-export function SignUpForm() {
+export function SignUpForm({ next = '/' }: { next?: string }) {
   const router = useRouter();
   const { dict, setUser, toast } = useApp();
   const [displayName, setDisplayName] = useState('');
@@ -107,7 +112,7 @@ export function SignUpForm() {
       });
       setUser(res.data.user);
       toast(dict.signUpTitle, 'success');
-      router.push('/');
+      router.push(next);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Registration failed');
@@ -152,7 +157,7 @@ export function SignUpForm() {
       </button>
 
       <p style={{ margin: 0, textAlign: 'center', fontSize: '0.86rem', color: 'var(--text-muted)' }}>
-        <Link href="/auth/signin" style={{ color: 'var(--primary)', fontWeight: 600 }}>
+        <Link href={withNext('/auth/signin', next)} style={{ color: 'var(--primary)', fontWeight: 600 }}>
           {dict.navSignIn}
         </Link>
         {' · '}

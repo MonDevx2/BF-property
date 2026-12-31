@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import type {
   AdminOverview,
@@ -5,6 +6,9 @@ import type {
   ChatRoomsListResponse,
   CurrencyCode,
   ExchangeRates,
+  HotelBooking,
+  HotelInfo,
+  HotelOffer,
   Locale,
   MyInquiriesResponse,
   NotificationsResponse,
@@ -19,6 +23,7 @@ import type {
 } from './types';
 import { clientIpHeaders } from './client-ip';
 import { DEFAULT_EXCHANGE_RATES } from './currency';
+import type { Stay } from './hotel';
 import { buildSearchQuery } from './property-helpers';
 import { normalizeLocale } from './i18n';
 
@@ -70,22 +75,24 @@ async function serverFetch<T>(
   }
 }
 
-export async function fetchSystemStatus(): Promise<SystemStatus> {
+// The layout and the page both need these two: one visit asks the API once
+export const fetchSystemStatus = cache(async (): Promise<SystemStatus> => {
   const res = await serverFetch<ApiResponse<SystemStatus>>('/system/status');
   return (
     res?.data ?? {
       maintenance: false,
       announcement: { active: false, text: null },
+      hotels_enabled: false,
     }
   );
-}
+});
 
-export async function fetchCurrentUser(): Promise<UserProfile | null> {
+export const fetchCurrentUser = cache(async (): Promise<UserProfile | null> => {
   const token = await getAccessToken();
   if (!token) return null;
   const res = await serverFetch<ApiResponse<UserProfile>>('/users/me', { auth: true });
   return res?.data ?? null;
-}
+});
 
 export async function fetchRecommended(limit = 6): Promise<Property[]> {
   const res = await serverFetch<ApiResponse<Property[]>>(
@@ -293,5 +300,36 @@ export async function fetchTeamLeads(): Promise<import('./types').TeamLead[]> {
 
 export async function fetchMyRoleApplication(): Promise<import('./types').RoleApplication | null> {
   const res = await serverFetch<ApiResponse<import('./types').RoleApplication | null>>('/role-applications/mine', { auth: true });
+  return res?.data ?? null;
+}
+
+/** null when the hotel is not answering. */
+export async function fetchHotelInfo(): Promise<HotelInfo | null> {
+  const res = await serverFetch<ApiResponse<HotelInfo>>('/hotels');
+  return res?.data ?? null;
+}
+
+/** null when the hotel is not answering. */
+export async function fetchHotelOffers(stay: Stay): Promise<HotelOffer[] | null> {
+  const qs = new URLSearchParams({
+    check_in: stay.checkIn,
+    check_out: stay.checkOut,
+    guests: String(stay.adults + stay.children),
+  });
+  const res = await serverFetch<ApiResponse<HotelOffer[]>>(`/hotels/search?${qs}`);
+  if (!res) return null;
+  // The search counts guests together, while each room also has its own limit for adults
+  return res.data.filter((o) => o.room_type.max_adults >= stay.adults);
+}
+
+export async function fetchHotelBookings(): Promise<HotelBooking[]> {
+  const res = await serverFetch<ApiResponse<HotelBooking[]>>('/hotel-bookings', { auth: true });
+  return res?.data ?? [];
+}
+
+export async function fetchHotelBooking(id: string): Promise<HotelBooking | null> {
+  const res = await serverFetch<ApiResponse<HotelBooking>>(`/hotel-bookings/${encodeURIComponent(id)}`, {
+    auth: true,
+  });
   return res?.data ?? null;
 }

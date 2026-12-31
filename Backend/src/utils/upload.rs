@@ -1,4 +1,6 @@
 use crate::error::{AppError, AppResult};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageFormat, ImageReader, Limits};
@@ -160,6 +162,25 @@ fn optimize_and_thumb(raw: &[u8], orig_ext: &str) -> Option<(Vec<u8>, Vec<u8>, &
     let (main_bytes, out_ext) = encode_optimized(&main_img, keep_png).ok()?;
     let (thumb_bytes, _) = encode_optimized(&thumb_img, keep_png).ok()?;
     Some((main_bytes, thumb_bytes, out_ext))
+}
+
+/// Shrinks a photo of a payment slip to a JPEG data URL. Nothing is stored: only the hotel keeps slips.
+pub async fn slip_data_url(bytes: Vec<u8>) -> AppResult<String> {
+    if bytes.len() > MAX_IMAGE_BYTES {
+        return Err(AppError::BadRequest(
+            "Image size must not exceed 5 MB".to_string(),
+        ));
+    }
+    if detect_image_extension(&bytes).is_none() {
+        return Err(AppError::BadRequest(
+            "Only JPEG, PNG, and WebP images are allowed".to_string(),
+        ));
+    }
+    let (jpeg, _, _) = tokio::task::spawn_blocking(move || optimize_and_thumb(&bytes, "jpg"))
+        .await
+        .map_err(|e| AppError::Internal(format!("Image processing task failed: {e}")))?
+        .ok_or_else(|| AppError::BadRequest("Invalid or unsupported image file".to_string()))?;
+    Ok(format!("data:image/jpeg;base64,{}", STANDARD.encode(jpeg)))
 }
 
 pub async fn save_image_bytes(

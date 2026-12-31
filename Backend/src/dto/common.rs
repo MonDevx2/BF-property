@@ -74,6 +74,8 @@ pub struct AnnouncementDto {
 pub struct SystemStatusResponse {
     pub maintenance: bool,
     pub announcement: AnnouncementDto,
+    /// Rooms at BFhotel can be searched and booked here.
+    pub hotels_enabled: bool,
 }
 
 #[cfg(test)]

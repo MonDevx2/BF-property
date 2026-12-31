@@ -47,6 +47,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             initialTheme={theme}
             initialExchangeRates={exchangeRates}
             announcement={effectiveAnnouncement}
+            hotelsEnabled={status.hotels_enabled}
           >
             {children}
           </AppShell>

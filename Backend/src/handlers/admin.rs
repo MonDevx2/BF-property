@@ -206,8 +206,14 @@ pub async fn update_system_settings(
     Json(req): Json<UpdateSystemSettingsRequest>,
 ) -> AppResult<Json<ApiResponse<SystemStatusResponse>>> {
     req.validate().map_err(AppError::from_validation_errors)?;
-    let data =
-        admin_service::update_system_settings(&state.pool, admin.id, &admin.email, req).await?;
+    let data = admin_service::update_system_settings(
+        &state.pool,
+        admin.id,
+        &admin.email,
+        req,
+        state.config.hotels_enabled(),
+    )
+    .await?;
     Ok(Json(ApiResponse::new(data)))
 }
 

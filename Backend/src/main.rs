@@ -1,4 +1,6 @@
 use bf_property_api::config::Config;
+use bf_property_api::services::hotel_booking_service;
+use bf_property_api::services::hotel_client::HotelClient;
 use bf_property_api::utils::mailer::Mailer;
 use bf_property_api::{build_router, db, AppState};
 use std::net::SocketAddr;
@@ -41,6 +43,11 @@ async fn main() {
     let exchange_rates =
         bf_property_api::services::exchange_rate_service::ExchangeRateService::new();
     let chat_hub = bf_property_api::services::chat_hub::ChatHub::new();
+    hotel_booking_service::start_sync(
+        pool.clone(),
+        HotelClient::from_config(&config),
+        mailer.clone(),
+    );
     let state = AppState {
         pool,
         config: config.clone(),
