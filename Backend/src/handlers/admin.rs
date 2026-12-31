@@ -1,13 +1,15 @@
 use crate::dto::admin::{
     AdminListQuery, AdminOverviewResponse, AdminPropertyItem, AdminUserItem,
-    UpdateSystemSettingsRequest, UpdateUserRoleRequest, VerifyPropertyRequest,
+    ReviewPropertyRequest, SuspendUserRequest, UpdateSystemSettingsRequest, UpdateUserRoleRequest,
+    VerifyPropertyRequest,
 };
 use crate::dto::common::{ApiResponse, PaginatedResponse, SystemStatusResponse};
 use crate::dto::report::UpdateReportStatusRequest;
 use crate::error::{AppError, AppResult};
-use crate::middleware::auth::AdminUser;
+use crate::middleware::auth::{AdminUser, StaffUser};
+use crate::models::role;
 use crate::models::report::{AdminReportItem, PropertyReport};
-use crate::services::admin_service;
+use crate::services::{admin_service, review_service, role_service};
 use crate::services::audit_service::SecurityAuditLog;
 use crate::AppState;
 use axum::extract::{Path, Query, State};
@@ -28,7 +30,7 @@ use validator::Validate;
 )]
 pub async fn overview(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _staff: StaffUser,
 ) -> AppResult<Json<ApiResponse<AdminOverviewResponse>>> {
     let data = admin_service::get_overview(&state.pool).await?;
     Ok(Json(ApiResponse::new(data)))
@@ -44,10 +46,14 @@ pub async fn overview(
 )]
 pub async fn list_users(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    StaffUser(staff): StaffUser,
     Query(query): Query<AdminListQuery>,
 ) -> AppResult<Json<PaginatedResponse<AdminUserItem>>> {
-    let data = admin_service::list_users(&state.pool, query).await?;
+    let mut data = admin_service::list_users(&state.pool, query).await?;
+    if staff.role != role::ADMIN {
+        // Moderators find and suspend accounts; they do not need phone numbers for that.
+        data.data.iter_mut().for_each(|u| u.phone = None);
+    }
     Ok(Json(data))
 }
 
@@ -68,7 +74,7 @@ pub async fn update_user_role(
 ) -> AppResult<Json<ApiResponse<AdminUserItem>>> {
     req.validate().map_err(AppError::from_validation_errors)?;
     let data =
-        admin_service::update_user_role(&state.pool, admin.id, &admin.email, id, &req.role).await?;
+        role_service::update_user_role(&state.pool, admin.id, &admin.email, id, &req.role).await?;
     Ok(Json(ApiResponse::new(data)))
 }
 
@@ -82,7 +88,7 @@ pub async fn update_user_role(
 )]
 pub async fn list_properties(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _staff: StaffUser,
     Query(query): Query<AdminListQuery>,
 ) -> AppResult<Json<PaginatedResponse<AdminPropertyItem>>> {
     let data = admin_service::list_properties(&state.pool, query).await?;
@@ -100,7 +106,7 @@ pub async fn list_properties(
 )]
 pub async fn verify_property(
     State(state): State<AppState>,
-    AdminUser(admin): AdminUser,
+    StaffUser(admin): StaffUser,
     Path(id): Path<Uuid>,
     Json(req): Json<VerifyPropertyRequest>,
 ) -> AppResult<Json<ApiResponse<AdminPropertyItem>>> {
@@ -108,6 +114,7 @@ pub async fn verify_property(
         &state.pool,
         admin.id,
         &admin.email,
+        &admin.role,
         id,
         req.is_verified,
     )
@@ -149,7 +156,7 @@ pub async fn delete_property(
 )]
 pub async fn list_reports(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _staff: StaffUser,
     Query(query): Query<AdminListQuery>,
 ) -> AppResult<Json<ApiResponse<Vec<AdminReportItem>>>> {
     let data = admin_service::list_reports(&state.pool, query.status.as_deref()).await?;
@@ -167,13 +174,21 @@ pub async fn list_reports(
 )]
 pub async fn update_report(
     State(state): State<AppState>,
-    AdminUser(admin): AdminUser,
+    StaffUser(admin): StaffUser,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateReportStatusRequest>,
 ) -> AppResult<Json<ApiResponse<PropertyReport>>> {
     req.validate().map_err(AppError::from_validation_errors)?;
     let data =
-        admin_service::update_report_status(&state.pool, admin.id, &admin.email, id, req).await?;
+        admin_service::update_report_status(
+            &state.pool,
+            admin.id,
+            &admin.email,
+            &admin.role,
+            id,
+            req,
+        )
+        .await?;
     Ok(Json(ApiResponse::new(data)))
 }
 
@@ -255,7 +270,7 @@ pub async fn verify_agent(
     Path(id): Path<Uuid>,
     Json(req): Json<crate::dto::admin::VerifyAgentRequest>,
 ) -> AppResult<Json<ApiResponse<AdminUserItem>>> {
-    let data = admin_service::set_agent_verified(
+    let data = role_service::set_agent_verified(
         &state.pool,
         admin.id,
         &admin.email,
@@ -275,7 +290,7 @@ pub async fn verify_agent(
 )]
 pub async fn list_chat_reports(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _staff: StaffUser,
 ) -> AppResult<Json<ApiResponse<Vec<crate::models::chat::ChatReportItem>>>> {
     let items = crate::services::chat_service::list_chat_reports_admin(&state.pool).await?;
     Ok(Json(ApiResponse::new(items)))
@@ -292,7 +307,7 @@ pub async fn list_chat_reports(
 )]
 pub async fn update_chat_report(
     State(state): State<AppState>,
-    _admin: AdminUser,
+    _staff: StaffUser,
     Path(id): Path<Uuid>,
     Json(req): Json<crate::dto::admin::UpdateChatReportRequest>,
 ) -> AppResult<Json<ApiResponse<crate::models::chat::ChatReportItem>>> {
@@ -392,4 +407,51 @@ pub async fn delete_bank_rate(
     crate::services::market_service::delete_bank_rate(&state.pool, admin.id, &admin.email, id)
         .await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/admin/properties/{id}/review",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "Property UUID")),
+    request_body = ReviewPropertyRequest,
+    responses(
+        (status = 200, description = "Listing approved or turned down", body = ApiResponse<AdminPropertyItem>),
+        (status = 403, description = "Moderator or admin only, and never your own listing"),
+        (status = 409, description = "The owner changed the listing after you opened it")
+    )
+)]
+pub async fn review_property(
+    State(state): State<AppState>,
+    StaffUser(staff): StaffUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<ReviewPropertyRequest>,
+) -> AppResult<Json<ApiResponse<AdminPropertyItem>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let data = review_service::review_listing(&state.pool, &state.mailer, &staff, id, req).await?;
+    Ok(Json(ApiResponse::new(data)))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/api/v1/admin/users/{id}/suspend",
+    tag = "Admin",
+    security(("bearer_auth" = [])),
+    params(("id" = Uuid, Path, description = "User UUID")),
+    request_body = SuspendUserRequest,
+    responses((status = 200, description = "Suspension set or lifted", body = ApiResponse<AdminUserItem>))
+)]
+pub async fn suspend_user(
+    State(state): State<AppState>,
+    StaffUser(staff): StaffUser,
+    Path(id): Path<Uuid>,
+    Json(req): Json<SuspendUserRequest>,
+) -> AppResult<Json<ApiResponse<AdminUserItem>>> {
+    req.validate().map_err(AppError::from_validation_errors)?;
+    let mut data = review_service::suspend_user(&state.pool, &staff, id, req).await?;
+    if staff.role != role::ADMIN {
+        data.phone = None;
+    }
+    Ok(Json(ApiResponse::new(data)))
 }

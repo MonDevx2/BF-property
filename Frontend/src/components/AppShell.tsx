@@ -43,6 +43,7 @@ import { getDictionary, type Dictionary } from '@/lib/i18n';
 import { DEFAULT_EXCHANGE_RATES, formatPrice, formatRatePill } from '@/lib/currency';
 import { apiProxy, authPost } from '@/lib/api-client';
 import { resolveImageUrl } from '@/lib/property-helpers';
+import { isStaff } from '@/lib/roles';
 import styles from './AppShell.module.css';
 
 export interface CompareItem {
@@ -381,6 +382,7 @@ export function AppShell({
     .filter(Boolean)
     .join(' · ');
 
+  const hasTeamPage = user?.role === 'agency_owner' || user?.role === 'agent';
   const isActive = (href: string) =>
     href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 
@@ -630,6 +632,17 @@ export function AppShell({
                         <Briefcase size={16} />
                         <span>{dict.navCrm}</span>
                       </Link>
+                      {hasTeamPage ? (
+                        <Link
+                          href="/agency"
+                          role="menuitem"
+                          onClick={() => setAccountOpen(false)}
+                          className={`${styles.accountMenuItem} ${isActive('/agency') ? styles.accountMenuItemActive : ''}`}
+                        >
+                          <Users size={16} />
+                          <span>{dict.navAgency}</span>
+                        </Link>
+                      ) : null}
                       <Link
                         href="/my-properties"
                         role="menuitem"
@@ -691,7 +704,7 @@ export function AppShell({
                         <span>{dict.navProfile}</span>
                       </Link>
 
-                      {user.role === 'admin' ? (
+                      {isStaff(user) ? (
                         <>
                           <div className={styles.accountMenuDivider} />
                           <Link
@@ -899,6 +912,16 @@ export function AppShell({
                       <Briefcase size={16} />
                       <span className={styles.mobileTileLabel}>{dict.navCrm}</span>
                     </Link>
+                    {hasTeamPage ? (
+                      <Link
+                        href="/agency"
+                        onClick={() => setMobileOpen(false)}
+                        className={`${styles.mobileTile} ${isActive('/agency') ? styles.mobileTileActive : ''}`}
+                      >
+                        <Users size={16} />
+                        <span className={styles.mobileTileLabel}>{dict.navAgency}</span>
+                      </Link>
+                    ) : null}
                     <Link
                       href="/my-properties"
                       onClick={() => setMobileOpen(false)}
@@ -931,7 +954,7 @@ export function AppShell({
                       <Bookmark size={16} />
                       <span className={styles.mobileTileLabel}>{dict.savedSearchesTitle}</span>
                     </Link>
-                    {user.role === 'admin' ? (
+                    {isStaff(user) ? (
                       <Link
                         href="/admin"
                         onClick={() => setMobileOpen(false)}

@@ -21,6 +21,8 @@ pub struct Config {
     pub trust_proxy: bool,
     pub web_proxy_secret: Option<String>,
     pub enable_swagger: bool,
+    /// New listings wait for a moderator before they go public.
+    pub listing_review: bool,
     pub smtp_host: Option<String>,
     pub smtp_port: u16,
     pub smtp_user: Option<String>,
@@ -92,6 +94,9 @@ impl Config {
         let enable_swagger = env::var("ENABLE_SWAGGER")
             .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(!is_prod);
+        let listing_review = env::var("LISTING_REVIEW")
+            .map(|v| !matches!(v.to_lowercase().as_str(), "0" | "false" | "no"))
+            .unwrap_or(true);
         let smtp_host = env::var("SMTP_HOST")
             .ok()
             .map(|s| s.trim().to_string())
@@ -130,6 +135,7 @@ impl Config {
             trust_proxy,
             web_proxy_secret,
             enable_swagger,
+            listing_review,
             smtp_host,
             smtp_port,
             smtp_user,
@@ -193,6 +199,8 @@ impl Config {
             trust_proxy: false,
             web_proxy_secret: None,
             enable_swagger: true,
+            // Tests of other features publish straight away; the review tests turn this on.
+            listing_review: false,
             smtp_host: None,
             smtp_port: 1025,
             smtp_user: None,

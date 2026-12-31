@@ -16,11 +16,29 @@ use uuid::Uuid;
 const MAX_FAILED_LOGIN_ATTEMPTS: i32 = 5;
 const LOCKOUT_MINUTES: i64 = 15;
 
+/// Every sign-in and refresh passes here. Suspending an account also ends its open sessions.
+pub async fn ensure_not_suspended(pool: &PgPool, user_id: Uuid) -> AppResult<()> {
+    let until: Option<DateTime<Utc>> =
+        sqlx::query_scalar("SELECT suspended_until FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_optional(pool)
+            .await?
+            .flatten();
+    match until {
+        Some(t) if t > Utc::now() => Err(AppError::Forbidden(format!(
+            "This account is suspended until {}",
+            t.format("%Y-%m-%d %H:%M UTC")
+        ))),
+        _ => Ok(()),
+    }
+}
+
 async fn issue_token_pair(
     pool: &PgPool,
     config: &Config,
     user: UserRow,
 ) -> AppResult<AuthResponse> {
+    ensure_not_suspended(pool, user.id).await?;
     let access_token = create_access_token(
         user.id,
         &user.email,

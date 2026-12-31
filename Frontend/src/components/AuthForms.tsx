@@ -29,7 +29,10 @@ export function SignInForm() {
       router.push('/');
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid credentials');
+      // The API gives the end date in English: "suspended until 2027-01-07 10:00 UTC"
+      const until = err instanceof Error ? /suspended until ([\d-]+)/.exec(err.message)?.[1] : undefined;
+      if (until) setError(`${dict.accountSuspended} (${dict.suspendedUntil} ${until})`);
+      else setError(err instanceof Error ? err.message : 'Invalid credentials');
     } finally {
       setLoading(false);
     }

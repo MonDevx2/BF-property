@@ -57,7 +57,7 @@ pub async fn list_agents(pool: &PgPool) -> AppResult<Vec<AgentSummary>> {
                COALESCE((SELECT AVG(r.rating::double precision) FROM agent_reviews r WHERE r.agent_id = u.id), 0.0) AS avg_rating,
                COALESCE((SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id), 0)::bigint AS review_count
         FROM users u
-        JOIN properties p ON p.owner_id = u.id AND p.status != 4
+        JOIN properties p ON p.owner_id = u.id AND p.is_public
         GROUP BY u.id
         ORDER BY u.is_verified_agent DESC, COUNT(p.id) DESC, COALESCE(SUM(p.view_count), 0) DESC
         LIMIT 50
@@ -84,7 +84,7 @@ pub async fn get_agent_profile(
                COALESCE((SELECT AVG(r.rating::double precision) FROM agent_reviews r WHERE r.agent_id = u.id), 0.0) AS avg_rating,
                COALESCE((SELECT COUNT(*) FROM agent_reviews r WHERE r.agent_id = u.id), 0)::bigint AS review_count
         FROM users u
-        LEFT JOIN properties p ON p.owner_id = u.id AND p.status != 4
+        LEFT JOIN properties p ON p.owner_id = u.id AND p.is_public
         WHERE u.id = $1
         GROUP BY u.id
         "#,
@@ -104,13 +104,13 @@ pub async fn get_agent_profile(
                p.address, p.landmark, p.sub_district, p.district, p.province, p.zip_code,
                p.furniture, p.central_services, p.nearby_places, p.first_image, p.outside_images,
                p.inside_images, p.contact_email, u.display_name AS owner_name, p.view_count,
-               p.share_count,
+               p.share_count, p.review_status, p.review_note,
                CASE WHEN f.user_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_favorite,
                p.created_at, p.updated_at
         FROM properties p
         JOIN users u ON u.id = p.owner_id
         LEFT JOIN favorites f ON f.property_id = p.id AND f.user_id = $1
-        WHERE p.owner_id = $2 AND p.status != 4
+        WHERE p.owner_id = $2 AND p.is_public
         ORDER BY CASE WHEN p.is_featured AND (p.featured_until IS NULL OR p.featured_until > NOW()) THEN 1 ELSE 0 END DESC,
                  p.created_at DESC
         LIMIT 50
@@ -175,14 +175,14 @@ pub async fn get_market_stats(pool: &PgPool, id_or_slug: &str) -> AppResult<Mark
 
     let target: Option<TargetRow> = if let Ok(uuid) = Uuid::parse_str(id_or_slug) {
         sqlx::query_as(
-            "SELECT id, property_type, listing_intent, price, property_size, district, province FROM properties WHERE id = $1 AND status != 4",
+            "SELECT id, property_type, listing_intent, price, property_size, district, province FROM properties WHERE id = $1 AND is_public",
         )
         .bind(uuid)
         .fetch_optional(pool)
         .await?
     } else {
         sqlx::query_as(
-            "SELECT id, property_type, listing_intent, price, property_size, district, province FROM properties WHERE slug = $1 AND status != 4",
+            "SELECT id, property_type, listing_intent, price, property_size, district, province FROM properties WHERE slug = $1 AND is_public",
         )
         .bind(id_or_slug)
         .fetch_optional(pool)
@@ -200,7 +200,7 @@ pub async fn get_market_stats(pool: &PgPool, id_or_slug: &str) -> AppResult<Mark
         r#"
         SELECT AVG(price::double precision / NULLIF(property_size, 0)), COUNT(*)
         FROM properties
-        WHERE status != 4 AND property_type = $1 AND listing_intent = $2
+        WHERE is_public AND property_type = $1 AND listing_intent = $2
           AND province = $3 AND district = $4 AND district != ''
         "#,
     )
@@ -215,7 +215,7 @@ pub async fn get_market_stats(pool: &PgPool, id_or_slug: &str) -> AppResult<Mark
         r#"
         SELECT AVG(price::double precision / NULLIF(property_size, 0)), COUNT(*)
         FROM properties
-        WHERE status != 4 AND property_type = $1 AND listing_intent = $2 AND province = $3
+        WHERE is_public AND property_type = $1 AND listing_intent = $2 AND province = $3
         "#,
     )
     .bind(t.property_type)
@@ -228,7 +228,7 @@ pub async fn get_market_stats(pool: &PgPool, id_or_slug: &str) -> AppResult<Mark
         r#"
         SELECT AVG(price::double precision / NULLIF(property_size, 0)), COUNT(*)
         FROM properties
-        WHERE status != 4 AND property_type = $1 AND listing_intent = $2
+        WHERE is_public AND property_type = $1 AND listing_intent = $2
         "#,
     )
     .bind(t.property_type)
@@ -309,7 +309,7 @@ pub async fn estimate_price(
             r#"
             SELECT AVG(price::double precision / NULLIF(property_size, 0)), COUNT(*)
             FROM properties
-            WHERE status != 4 AND property_type = $1 AND listing_intent = $2
+            WHERE is_public AND property_type = $1 AND listing_intent = $2
               AND province = $3 AND district = $4
             "#,
         )
@@ -328,7 +328,7 @@ pub async fn estimate_price(
             r#"
             SELECT AVG(price::double precision / NULLIF(property_size, 0)), COUNT(*)
             FROM properties
-            WHERE status != 4 AND property_type = $1 AND listing_intent = $2 AND province = $3
+            WHERE is_public AND property_type = $1 AND listing_intent = $2 AND province = $3
             "#,
         )
         .bind(pt)

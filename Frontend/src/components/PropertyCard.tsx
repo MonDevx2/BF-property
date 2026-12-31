@@ -90,6 +90,11 @@ export function PropertyCard({ property, onFavoriteChanged, footerActions }: Pro
         <div className={styles.topBadges}>
           <span className={`badge badge-${statusMeta.variant}`}>{statusMeta.label}</span>
           <span className="badge badge-type">{typeLabel}</span>
+          {property.review_status === 'pending' || property.review_status === 'rejected' ? (
+            <span className="badge" style={{ background: property.review_status === 'pending' ? '#d97706' : '#dc2626', color: '#fff' }}>
+              {property.review_status === 'pending' ? dict.reviewPending : dict.reviewRejected}
+            </span>
+          ) : null}
           {property.is_featured ? (
             <span
               className="badge"

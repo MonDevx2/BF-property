@@ -49,6 +49,9 @@ BF-property เป็นเว็บประกาศอสังหาริ�
 - บล็อกหรือรายงานผู้ใช้ได้ และเชื่อมต่อด้วย ticket ใช้ครั้งเดียว อายุ 30 วินาที
 
 **ผู้ดูแลระบบและความปลอดภัย**
+- ประกาศใหม่ต้องผ่านการตรวจก่อนขึ้นเว็บ ถ้าไม่ผ่านจะส่งกลับพร้อมบอกสิ่งที่ต้องแก้
+- บัญชี 5 แบบ: สมาชิก นายหน้า เจ้าของบริษัทนายหน้า ผู้ตรวจสอบ และแอดมิน สมัครเป็นนายหน้าได้จากหน้าบัญชี
+- หน้า `/agency` ให้เจ้าของบริษัทนายหน้าชวนคนเข้าทีม ดูสถิติรวม และย้ายลูกค้าระหว่างกัน
 - หน้า `/admin` สำหรับจัดการผู้ใช้ ยืนยันนายหน้าและประกาศ ตรวจรายงาน ตั้งค่าอัตราดอกเบี้ยธนาคาร และดู Audit Log
 - รหัสผ่านเข้ารหัสด้วย Argon2id, ใช้ JWT อายุสั้นคู่กับ refresh token ที่หมุนเวียน และฝั่งเว็บเก็บ token ใน HttpOnly cookie
 - ผ่านการตรวจตาม OWASP Top 10 และ API Top 10 แก้ไขแล้ว 20 รายการ (ดู [รายงาน](docs/SECURITY_PENTEST_REPORT.md))
@@ -58,7 +61,7 @@ BF-property เป็นเว็บประกาศอสังหาริ�
 | ส่วน | เทคโนโลยี |
 | :--- | :--- |
 | Backend API | Rust 2021, `axum 0.8`, `sqlx 0.8`, `tokio`, `reqwest 0.12`, `utoipa 5`, `argon2`, `jsonwebtoken`, `validator`, `lettre`, `image 0.25` |
-| ฐานข้อมูล | PostgreSQL 17 (`pgcrypto`), SQLx migrations `000001`–`000007`, 17 ตาราง |
+| ฐานข้อมูล | PostgreSQL 17 (`pgcrypto`), SQLx migrations `000001`–`000008`, 27 ตาราง |
 | เว็บ | Next.js 16.5 (App Router, SSR, `next/og`), React 19, TypeScript 5.8, Vanilla CSS, Leaflet, Vitest |
 | อัตราแลกเปลี่ยน | `open.er-api.com` (หลัก), `frankfurter.dev` (สำรอง), cache 600 วินาที |
 | ฟอนต์ | LINE Seed Sans TH (โฮสต์เอง, SIL OFL 1.1) |
@@ -147,6 +150,7 @@ cd Frontend && npm ci && npm run dev   # หรือ make web  (เปิดอ
 | `RATE_LIMIT_PER_MINUTE` | `120` | จำกัดจำนวนคำขอที่ `/api/v1/auth/*` |
 | `WEB_PROXY_SECRET` | *(ว่าง)* | ตั้งค่าเดียวกันทั้ง API และเว็บ เพื่อแยกโควตาคำขอตามผู้ใช้เว็บแต่ละคน ใช้เมื่อเว็บอยู่หลัง reverse proxy ที่เติม `X-Forwarded-For` |
 | `API_BIND` / `WEB_BIND` | `127.0.0.1` | ที่อยู่ที่ Docker Compose เปิดให้เข้า ตั้งเป็น `0.0.0.0` ถ้าต้องการเปิดจากเครื่องอื่น |
+| `LISTING_REVIEW` | `true` | ตรวจประกาศก่อนขึ้นเว็บ ตั้งเป็น `false` ถ้าต้องการให้ประกาศขึ้นทันที |
 | `UPLOAD_DIR` | `./uploads` | โฟลเดอร์เก็บรูปที่อัปโหลด |
 | `SMTP_HOST` / `SMTP_PORT` | *(ว่าง)* / `1025` | เซิร์ฟเวอร์ส่งอีเมล (ใช้ Mailpit ตอนพัฒนา) |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | ที่อยู่ API ฝั่งเบราว์เซอร์ |
@@ -165,9 +169,10 @@ Base path: `/api/v1` ดูสเปกแบบโต้ตอบได้ท�
 | ประกาศ | `GET/POST /properties`, `GET /properties/{id_or_slug}`, `PUT/DELETE /properties/{id}`, `PATCH /properties/{id}/status`, `POST /properties/{id}/{report,boost,share}`, `GET /properties/{id_or_slug}/{market-stats,price-history,similar}` |
 | CRM | `GET/POST /crm/leads`, `PATCH/DELETE /crm/leads/{id}`, `GET /crm/calendar`, `GET /crm/calendar.ics` |
 | แชท | `POST/GET /chat/rooms`, `GET/POST /chat/rooms/{id}/messages`, `POST /chat/ws-ticket`, `GET /chat/ws?ticket=...`, `GET/POST /chat/blocks` |
+| ทีมนายหน้าและการสมัคร | `POST /role-applications`, `GET /role-applications/mine`, `GET/PUT /agency`, `POST /agency/members`, `DELETE /agency/members/{user_id}`, `GET /agency/invitations`, `POST /agency/invitations/{agency_id}`, `GET /agency/leads`, `POST /agency/leads/{id}/transfer` |
 | อัปโหลด | `POST /uploads/images?category=outside\|inside\|avatars\|chat` |
 | รายการโปรด แจ้งเตือน และสอบถาม | `/favorites`, `/saved-searches`, `/notifications`, `/properties/{id}/inquiries`, `/inquiries/{id}/replies` |
-| ผู้ดูแลระบบ | `/admin/overview`, `/admin/users`, `/admin/properties`, `/admin/bank-rates`, `/admin/reports`, `/admin/chat-reports`, `/admin/audit-logs` |
+| ผู้ดูแลระบบ | `/admin/overview`, `/admin/users`, `/admin/properties`, `/admin/bank-rates`, `/admin/reports`, `/admin/chat-reports`, `/admin/audit-logs`, `/admin/role-applications`, `PATCH /admin/properties/{id}/review`, `PATCH /admin/users/{id}/suspend` |
 | ข้อมูลอ้างอิง | `GET /reference/{exchange-rates,provinces,options,bank-rates,transit-stations,price-estimate}`, `GET /health`, `GET /health/ready` |
 
 ## การทดสอบและ Build
@@ -183,7 +188,7 @@ cd Frontend
 npm audit --audit-level=moderate && npm run typecheck && npm test && npm run build
 ```
 
-ผลล่าสุด (v2.5): `cargo test` ผ่าน 45/45, Clippy ไม่มี warning, Vitest ผ่าน 42/42, `npm audit` ไม่พบช่องโหว่ และ Next.js build ได้ 37 routes
+ผลล่าสุด (v2.7): `cargo test` ผ่าน 55/55, Clippy ไม่มี warning และ Vitest ผ่าน 46/46
 
 ## Release อัตโนมัติ
 
@@ -213,6 +218,7 @@ npm audit --audit-level=moderate && npm run typecheck && npm test && npm run bui
 
 | เวอร์ชัน | การเปลี่ยนแปลงหลัก |
 | :--- | :--- |
+| v2.7 | ตรวจประกาศก่อนขึ้นเว็บ, บัญชี 5 แบบ, สมัครเป็นนายหน้า, ทีมนายหน้า, ระงับบัญชีชั่วคราว |
 | v2.5 | Financial Suite 4 แบบ, ค้นหาตามรัศมีสถานีรถไฟฟ้า, ประวัติราคา, รีวิวนายหน้า, โบรชัวร์ QR, Agent CRM และ `.ics`, ปรับ Navbar |
 | v2.4 | แชร์ไปโซเชียล 5 ช่องทาง, การ์ด OG ของนายหน้า, ตั้งค่าอัตราดอกเบี้ยธนาคารไทย |
 | v2.3 | แชทแบบ rich (รูป ตำแหน่ง การ์ดนัด), บล็อกและรายงานผู้ใช้, โปรไฟล์นายหน้า, Featured listing, ทัวร์ 360° |

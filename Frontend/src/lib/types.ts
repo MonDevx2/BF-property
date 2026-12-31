@@ -39,6 +39,10 @@ export interface NearbyPlace {
   distance_meters: number;
 }
 
+export type UserRole = 'user' | 'agent' | 'agency_owner' | 'moderator' | 'admin';
+
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -47,7 +51,7 @@ export interface UserProfile {
   phone: string | null;
   gender: 1 | 2 | 3 | null;
   birthday: string | null;
-  role: string;
+  role: UserRole;
   email_verified_at?: string | null;
   bio?: string | null;
   agency_name?: string | null;
@@ -105,6 +109,8 @@ export interface Property {
   owner_name: string;
   view_count: number;
   share_count?: number;
+  review_status?: ReviewStatus;
+  review_note?: string | null;
   is_favorite: boolean;
   created_at: string;
   updated_at: string;
@@ -236,6 +242,8 @@ export interface AdminOverview {
   open_reports: number;
   total_inquiries: number;
   pending_appointments: number;
+  pending_reviews: number;
+  pending_applications: number;
 }
 
 export interface AdminUserItem {
@@ -243,8 +251,11 @@ export interface AdminUserItem {
   email: string;
   display_name: string;
   phone: string | null;
-  role: string;
+  role: UserRole;
   email_verified_at: string | null;
+  suspended_until: string | null;
+  suspension_reason: string | null;
+  license_no: string | null;
   is_verified_agent?: boolean;
   agency_name?: string | null;
   last_sign_in_at: string | null;
@@ -267,6 +278,12 @@ export interface AdminPropertyItem {
   view_count: number;
   owner_name: string;
   owner_email: string;
+  owner_role: UserRole;
+  owner_email_verified: boolean;
+  owner_suspended: boolean;
+  review_status: ReviewStatus;
+  review_note: string | null;
+  submitted_at: string;
   open_reports: number;
   created_at: string;
 }
@@ -531,6 +548,60 @@ export interface AgentLead {
   next_follow_up: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface RoleApplication {
+  id: string;
+  user_id: string;
+  requested_role: 'agent' | 'agency_owner';
+  license_no: string;
+  agency_name: string;
+  note: string;
+  status: ReviewStatus;
+  admin_note: string | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface AdminRoleApplication extends RoleApplication {
+  display_name: string;
+  email: string;
+  phone: string | null;
+  current_role: UserRole;
+}
+
+export interface AgencyMember {
+  user_id: string;
+  display_name: string;
+  email: string;
+  photo_url: string | null;
+  is_owner: boolean;
+  status: 'invited' | 'active';
+  live_listings: number;
+  total_views: number;
+  inquiries: number;
+  open_leads: number;
+  closed_leads: number;
+}
+
+export interface Agency {
+  id: string;
+  name: string;
+  owner_name: string;
+  is_owner: boolean;
+  members: AgencyMember[];
+}
+
+export interface AgencyInvitation {
+  agency_id: string;
+  agency_name: string;
+  owner_name: string;
+  created_at: string;
+}
+
+export interface TeamLead {
+  owner_name: string;
+  lead: AgentLead;
 }
 
 export interface CalendarEventItem {

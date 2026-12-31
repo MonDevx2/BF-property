@@ -276,8 +276,14 @@ async fn transit_filter_price_history_and_similar_properties() {
 #[tokio::test]
 #[serial]
 async fn verified_agent_reviews_and_crm_idor_plus_ics() {
-    let (app, _) = setup_app().await;
+    let (app, pool) = setup_app().await;
     let (agent_tok, agent_id) = register_user(&app, "agent@v25.test", "Agent V25").await;
+    // Adding customers to the CRM is for agents
+    sqlx::query("UPDATE users SET role = 'agent' WHERE id = $1::uuid")
+        .bind(&agent_id)
+        .execute(&pool)
+        .await
+        .unwrap();
     let (stranger_tok, _) = register_user(&app, "stranger@v25.test", "Stranger V25").await;
     let (buyer_tok, _) = register_user(&app, "buyer@v25.test", "Buyer V25").await;
 

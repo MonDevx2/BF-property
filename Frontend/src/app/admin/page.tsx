@@ -6,13 +6,14 @@ import {
   getPreferences,
 } from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
+import { isStaff } from '@/lib/roles';
 import { AdminClient } from '@/components/AdminClient';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPage() {
   const [user, { locale }] = await Promise.all([fetchCurrentUser(), getPreferences()]);
-  if (!user || user.role !== 'admin') redirect('/');
+  if (!user || !isStaff(user)) redirect('/');
   const [overview, sysStatus] = await Promise.all([
     fetchAdminOverview(),
     fetchSystemStatus(),
@@ -36,6 +37,8 @@ export default async function AdminPage() {
             open_reports: 0,
             total_inquiries: 0,
             pending_appointments: 0,
+            pending_reviews: 0,
+            pending_applications: 0,
           }
         }
         initialStatus={sysStatus}

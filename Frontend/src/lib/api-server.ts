@@ -276,4 +276,22 @@ export async function fetchCrmCalendar(): Promise<import('./types').CalendarEven
   return res?.data ?? [];
 }
 
+export async function fetchAgency(): Promise<import('./types').Agency | null> {
+  const res = await serverFetch<ApiResponse<import('./types').Agency | null>>('/agency', { auth: true });
+  return res?.data ?? null;
+}
 
+export async function fetchAgencyInvitations(): Promise<import('./types').AgencyInvitation[]> {
+  const res = await serverFetch<ApiResponse<import('./types').AgencyInvitation[]>>('/agency/invitations', { auth: true });
+  return res?.data ?? [];
+}
+
+export async function fetchTeamLeads(): Promise<import('./types').TeamLead[]> {
+  const res = await serverFetch<ApiResponse<import('./types').TeamLead[]>>('/agency/leads', { auth: true });
+  return res?.data ?? [];
+}
+
+export async function fetchMyRoleApplication(): Promise<import('./types').RoleApplication | null> {
+  const res = await serverFetch<ApiResponse<import('./types').RoleApplication | null>>('/role-applications/mine', { auth: true });
+  return res?.data ?? null;
+}

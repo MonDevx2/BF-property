@@ -6,6 +6,7 @@ use crate::dto::property::{
 use crate::error::{AppError, AppResult};
 use crate::middleware::auth::{AuthUser, OptionalAuthUser};
 use crate::models::property::PropertyDto;
+use crate::models::role;
 use crate::services::property_service;
 use crate::AppState;
 use axum::extract::{Path, Query, State};
@@ -97,8 +98,10 @@ pub async fn get_property(
     OptionalAuthUser(viewer): OptionalAuthUser,
     Path(id_or_slug): Path<String>,
 ) -> AppResult<Json<ApiResponse<PropertyDto>>> {
+    let is_staff = viewer.as_ref().is_some_and(|u| role::is_staff(&u.role));
     let viewer_id = viewer.map(|u| u.id);
-    let item = property_service::get_by_id_or_slug(&state.pool, &id_or_slug, viewer_id).await?;
+    let item =
+        property_service::get_by_id_or_slug(&state.pool, &id_or_slug, viewer_id, is_staff).await?;
     Ok(Json(ApiResponse::new(item)))
 }
 
@@ -120,8 +123,16 @@ pub async fn create_property(
 ) -> AppResult<(StatusCode, Json<ApiResponse<PropertyDto>>)> {
     req.validate().map_err(AppError::from_validation_errors)?;
     let item =
-        property_service::create_property(&state.pool, &state.mailer, user.id, &user.email, req)
-            .await?;
+        property_service::create_property(
+            &state.pool,
+            &state.mailer,
+            user.id,
+            &user.email,
+            &user.role,
+            state.config.listing_review,
+            req,
+        )
+        .await?;
     Ok((StatusCode::CREATED, Json(ApiResponse::new(item))))
 }
 
@@ -146,7 +157,16 @@ pub async fn update_property(
 ) -> AppResult<Json<ApiResponse<PropertyDto>>> {
     req.validate().map_err(AppError::from_validation_errors)?;
     let item =
-        property_service::update_property(&state.pool, &state.mailer, id, user.id, req).await?;
+        property_service::update_property(
+            &state.pool,
+            &state.mailer,
+            id,
+            user.id,
+            &user.role,
+            state.config.listing_review,
+            req,
+        )
+        .await?;
     Ok(Json(ApiResponse::new(item)))
 }
 
@@ -169,7 +189,9 @@ pub async fn update_status(
     Json(req): Json<UpdatePropertyStatusRequest>,
 ) -> AppResult<Json<ApiResponse<PropertyDto>>> {
     req.validate().map_err(AppError::from_validation_errors)?;
-    let item = property_service::update_status(&state.pool, id, user.id, req.status).await?;
+    let item = 
+        property_service::update_status(&state.pool, &state.mailer, id, user.id, req.status)
+            .await?;
     Ok(Json(ApiResponse::new(item)))
 }
 

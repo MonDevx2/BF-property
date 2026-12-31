@@ -5,14 +5,17 @@ use crate::dto::property::{
 };
 use crate::error::{AppError, AppResult};
 use crate::models::property::{ImageItem, PropertyDto, PropertyRow};
+use crate::models::role;
 use crate::services::notification_service;
 use crate::utils::mailer::Mailer;
 use crate::utils::slug::generate_unique_slug;
 use crate::utils::upload::{is_safe_image_url, remove_local_upload_if_owned};
 use serde_json::json;
-use sqlx::{PgPool, Postgres, QueryBuilder};
+use sqlx::{PgPool, Postgres, QueryBuilder, Transaction};
 use std::path::Path;
 use uuid::Uuid;
+
+const STATUS_SOLD: i16 = 3;
 
 const BASE_SELECT: &str = r#"
 SELECT p.id, p.owner_id, p.slug, p.name, p.project_name, p.building, p.property_type,
@@ -23,7 +26,7 @@ SELECT p.id, p.owner_id, p.slug, p.name, p.project_name, p.building, p.property_
        p.address, p.landmark, p.sub_district, p.district, p.province, p.zip_code,
        p.furniture, p.central_services, p.nearby_places, p.first_image, p.outside_images,
        p.inside_images, p.contact_email, u.display_name AS owner_name, p.view_count,
-       p.share_count,
+       p.share_count, p.review_status, p.review_note,
        CASE WHEN f.user_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_favorite,
        p.created_at, p.updated_at
 FROM properties p
@@ -124,7 +127,7 @@ fn order_clause(sort: Option<&str>) -> &'static str {
 }
 
 fn push_public_filters<'a>(qb: &mut QueryBuilder<'a, Postgres>, query: &'a PropertyListQuery) {
-    qb.push(" WHERE p.status != 4");
+    qb.push(" WHERE p.is_public");
 
     if let Some(q) = query.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         let pattern = escape_like_pattern(q);
@@ -305,7 +308,7 @@ pub async fn list_recommended(
     let lim = limit.clamp(1, 24) as i64;
     let sql = format!(
         "{BASE_SELECT} LEFT JOIN favorites f ON f.property_id = p.id AND f.user_id = $1 \
-         WHERE p.status IN (1, 2) ORDER BY p.view_count DESC, p.created_at DESC LIMIT $2"
+         WHERE p.is_public AND p.status IN (1, 2) ORDER BY p.view_count DESC, p.created_at DESC LIMIT $2"
     );
     let rows: Vec<PropertyRow> = sqlx::query_as(&sql)
         .bind(viewer_id)
@@ -479,7 +482,7 @@ pub async fn record_share(
     }
 
     let updated: Option<(i64,)> = sqlx::query_as(
-        "UPDATE properties SET share_count = share_count + 1 WHERE id = $1 AND status != 4 RETURNING share_count",
+        "UPDATE properties SET share_count = share_count + 1 WHERE id = $1 AND is_public RETURNING share_count",
     )
     .bind(property_id)
     .fetch_optional(pool)
@@ -504,7 +507,7 @@ pub async fn record_share(
     })
 }
 
-async fn fetch_by_id_raw(
+pub(crate) async fn fetch_by_id_raw(
     pool: &PgPool,
     id: Uuid,
     viewer_id: Option<Uuid>,
@@ -524,6 +527,7 @@ pub async fn get_by_id_or_slug(
     pool: &PgPool,
     id_or_slug: &str,
     viewer_id: Option<Uuid>,
+    viewer_is_staff: bool,
 ) -> AppResult<PropertyDto> {
     let row: Option<PropertyRow> = if let Ok(uuid) = Uuid::parse_str(id_or_slug) {
         let sql = format!(
@@ -548,11 +552,14 @@ pub async fn get_by_id_or_slug(
     let mut row = row.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
 
     let is_owner = viewer_id == Some(row.owner_id);
-    if row.status == 4 && !is_owner {
+    let is_public = row.status != 4 && row.review_status == "approved";
+    // Staff open a listing here to review it. A private listing stays the owner's alone.
+    let staff_preview = viewer_is_staff && row.status != 4;
+    if !is_public && !is_owner && !staff_preview {
         return Err(AppError::NotFound("Property not found".to_string()));
     }
 
-    if !is_owner {
+    if is_public && !is_owner {
         sqlx::query("UPDATE properties SET view_count = view_count + 1 WHERE id = $1")
             .bind(row.id)
             .execute(pool)
@@ -568,6 +575,8 @@ pub async fn create_property(
     mailer: &Mailer,
     owner_id: Uuid,
     owner_email: &str,
+    owner_role: &str,
+    listing_review: bool,
     req: CreatePropertyRequest,
 ) -> AppResult<PropertyDto> {
     validate_property_payload(&req)?;
@@ -596,6 +605,16 @@ pub async fn create_property(
         None
     };
 
+    let review_status = if listing_review && owner_role != role::ADMIN {
+        "pending"
+    } else {
+        "approved"
+    };
+
+    let mut tx = pool.begin().await?;
+    if req.status != Some(STATUS_SOLD) {
+        ensure_listing_slot(&mut tx, owner_id).await?;
+    }
     let (id,): (Uuid,) = sqlx::query_as(
         r#"
         INSERT INTO properties (
@@ -604,14 +623,15 @@ pub async fn create_property(
             property_size, family_size, bedrooms, bathrooms, floors, parking_spaces,
             year_built, detail, latitude, longitude, address, landmark, sub_district,
             district, province, zip_code, furniture, central_services, nearby_places,
-            first_image, outside_images, inside_images, virtual_tour_url, video_tour_url, contact_email
+            first_image, outside_images, inside_images, virtual_tour_url, video_tour_url, contact_email,
+            review_status
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
             $8, $9, $10, $11,
             $12, $13, $14, $15, $16, $17,
             $18, $19, $20, $21, $22, $23, $24,
             $25, $26, $27, $28, $29, $30,
-            $31, $32, $33, $34, $35, $36
+            $31, $32, $33, $34, $35, $36, $37
         )
         RETURNING id
         "#,
@@ -672,8 +692,10 @@ pub async fn create_property(
             .filter(|s| !s.is_empty()),
     )
     .bind(contact_email)
-    .fetch_one(pool)
+    .bind(review_status)
+    .fetch_one(&mut *tx)
     .await?;
+    tx.commit().await?;
 
     if req.price > 0 {
         let _ = sqlx::query(
@@ -689,11 +711,45 @@ pub async fn create_property(
     let row = fetch_by_id_raw(pool, id, Some(owner_id)).await?;
     let dto = PropertyDto::from(row);
 
-    if dto.status != 4 {
-        notification_service::notify_matching_saved_searches(pool, mailer, &dto).await;
-    }
+    announce_once_public(pool, mailer, &dto).await;
 
     Ok(dto)
+}
+
+/// Tells people whose saved search matches, once, when a listing is public for the first time.
+pub async fn announce_once_public(pool: &PgPool, mailer: &Mailer, dto: &PropertyDto) {
+    let first: Result<Option<(Uuid,)>, _> = sqlx::query_as(
+        "UPDATE properties SET announced_at = NOW() WHERE id = $1 AND is_public AND announced_at IS NULL RETURNING id",
+    )
+    .bind(dto.id)
+    .fetch_optional(pool)
+    .await;
+    if matches!(first, Ok(Some(_))) {
+        notification_service::notify_matching_saved_searches(pool, mailer, dto).await;
+    }
+}
+
+/// Locks the owner's row, so that two requests cannot both take the last slot.
+async fn ensure_listing_slot(tx: &mut Transaction<'_, Postgres>, owner_id: Uuid) -> AppResult<()> {
+    let (owner_role,): (String,) = sqlx::query_as("SELECT role FROM users WHERE id = $1 FOR UPDATE")
+        .bind(owner_id)
+        .fetch_one(&mut **tx)
+        .await?;
+    let Some(limit) = role::listing_limit(&owner_role) else {
+        return Ok(());
+    };
+    let used: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM properties WHERE owner_id = $1 AND status <> $2")
+            .bind(owner_id)
+            .bind(STATUS_SOLD)
+            .fetch_one(&mut **tx)
+            .await?;
+    if used >= limit {
+        return Err(AppError::BadRequest(format!(
+            "Your account can have {limit} open listings. Mark one as sold or delete it first."
+        )));
+    }
+    Ok(())
 }
 
 async fn ensure_owner(pool: &PgPool, id: Uuid, user_id: Uuid) -> AppResult<PropertyRow> {
@@ -711,6 +767,8 @@ pub async fn update_property(
     mailer: &Mailer,
     id: Uuid,
     user_id: Uuid,
+    user_role: &str,
+    listing_review: bool,
     req: CreatePropertyRequest,
 ) -> AppResult<PropertyDto> {
     validate_property_payload(&req)?;
@@ -775,7 +833,27 @@ pub async fn update_property(
         None => existing.video_tour_url,
     };
 
-    sqlx::query(
+    // Agents had their documents checked, so their edits stay live. A member's edit of the facts,
+    // or a price change of more than 30%, goes back to the queue.
+    let recheck_edits = listing_review && !role::is_professional(user_role);
+
+    let mut tx = pool.begin().await?;
+    if existing.status == STATUS_SOLD && req.status.is_some_and(|s| s != STATUS_SOLD) {
+        ensure_listing_slot(&mut tx, user_id).await?;
+    }
+    // Columns hold the old values here, so this is true when no checked fact changes.
+    const SAME_FACTS: &str = r#"(
+                name = $1 AND property_type = $4 AND listing_intent = $5
+                AND project_name IS NOT DISTINCT FROM $2 AND building IS NOT DISTINCT FROM $3
+                AND property_size = $11 AND bedrooms = $13 AND bathrooms = $14
+                AND detail = $18 AND latitude = $19 AND longitude = $20
+                AND address = $21 AND sub_district = $23 AND district = $24 AND province = $25
+                AND first_image IS NOT DISTINCT FROM $30
+                AND outside_images = $31 AND inside_images = $32
+                AND virtual_tour_url IS NOT DISTINCT FROM $33
+                AND video_tour_url IS NOT DISTINCT FROM $34
+                AND contact_email = $35)"#;
+    let sql = format!(
         r#"
         UPDATE properties SET
             name = $1, project_name = $2, building = $3, property_type = $4,
@@ -787,22 +865,21 @@ pub async fn update_property(
             province = $25, zip_code = $26, furniture = $27, central_services = $28,
             nearby_places = $29, first_image = $30, outside_images = $31,
             inside_images = $32, virtual_tour_url = $33, video_tour_url = $34, contact_email = $35,
-            -- The badge covers what an admin checked. Columns on the right hold the old values,
-            -- so any change to those facts sends the listing back for review. Price may move freely.
-            is_verified = is_verified
-                AND name = $1 AND property_type = $4 AND listing_intent = $5
-                AND project_name IS NOT DISTINCT FROM $2 AND building IS NOT DISTINCT FROM $3
-                AND property_size = $11 AND bedrooms = $13 AND bathrooms = $14
-                AND detail = $18 AND latitude = $19 AND longitude = $20
-                AND address = $21 AND sub_district = $23 AND district = $24 AND province = $25
-                AND first_image IS NOT DISTINCT FROM $30
-                AND outside_images = $31 AND inside_images = $32
-                AND virtual_tour_url IS NOT DISTINCT FROM $33
-                AND video_tour_url IS NOT DISTINCT FROM $34
-                AND contact_email = $35
+            -- The badge covers what staff checked, so any change to those facts removes it.
+            is_verified = is_verified AND {SAME_FACTS},
+            review_status = CASE
+                WHEN review_status = 'rejected' THEN 'pending'
+                WHEN review_status = 'approved' AND $37
+                     AND (NOT {SAME_FACTS} OR ABS($7 - price) > price * 0.3) THEN 'pending'
+                ELSE review_status
+            END,
+            review_note = NULL,
+            -- An approval names the version it read, and this makes an older one stale
+            submitted_at = NOW()
         WHERE id = $36
-        "#,
-    )
+        "#
+    );
+    sqlx::query(&sql)
     .bind(req.name.trim())
     .bind(
         req.project_name
@@ -866,8 +943,10 @@ pub async fn update_property(
     .bind(video_tour_url)
     .bind(contact_email)
     .bind(id)
-    .execute(pool)
+    .bind(recheck_edits)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
 
     if req.price != old_price && req.price > 0 {
         let note = if price_dropped {
@@ -887,7 +966,8 @@ pub async fn update_property(
 
     let updated = fetch_by_id_raw(pool, id, Some(user_id)).await?;
     let dto = PropertyDto::from(updated);
-    if price_dropped {
+    announce_once_public(pool, mailer, &dto).await;
+    if price_dropped && dto.is_public() {
         notification_service::notify_price_drop(pool, mailer, &dto, old_price).await;
     }
     Ok(dto)
@@ -898,12 +978,12 @@ pub async fn get_price_history(
     id_or_slug: &str,
 ) -> AppResult<Vec<crate::models::market::PriceHistoryPoint>> {
     let target_id: Option<Uuid> = if let Ok(uuid) = Uuid::parse_str(id_or_slug) {
-        sqlx::query_scalar("SELECT id FROM properties WHERE id = $1 AND status != 4")
+        sqlx::query_scalar("SELECT id FROM properties WHERE id = $1 AND is_public")
             .bind(uuid)
             .fetch_optional(pool)
             .await?
     } else {
-        sqlx::query_scalar("SELECT id FROM properties WHERE slug = $1 AND status != 4")
+        sqlx::query_scalar("SELECT id FROM properties WHERE slug = $1 AND is_public")
             .bind(id_or_slug)
             .fetch_optional(pool)
             .await?
@@ -945,14 +1025,14 @@ pub async fn list_similar(
 
     let target: Option<TargetMeta> = if let Ok(uuid) = Uuid::parse_str(id_or_slug) {
         sqlx::query_as(
-            "SELECT id, listing_intent, property_type, province, price FROM properties WHERE id = $1 AND status != 4",
+            "SELECT id, listing_intent, property_type, province, price FROM properties WHERE id = $1 AND is_public",
         )
         .bind(uuid)
         .fetch_optional(pool)
         .await?
     } else {
         sqlx::query_as(
-            "SELECT id, listing_intent, property_type, province, price FROM properties WHERE slug = $1 AND status != 4",
+            "SELECT id, listing_intent, property_type, province, price FROM properties WHERE slug = $1 AND is_public",
         )
         .bind(id_or_slug)
         .fetch_optional(pool)
@@ -965,7 +1045,7 @@ pub async fn list_similar(
     let sql = format!(
         r#"{BASE_SELECT} LEFT JOIN favorites f ON f.property_id = p.id AND f.user_id = $1
         WHERE p.id <> $2
-          AND p.status IN (1, 2)
+          AND p.is_public AND p.status IN (1, 2)
           AND p.listing_intent = $3
         ORDER BY
             CASE WHEN p.province = $4 THEN 0 ELSE 1 END ASC,
@@ -993,7 +1073,7 @@ pub async fn boost_property_owner(
     pool: &PgPool,
     id: Uuid,
     user_id: Uuid,
-    role: &str,
+    user_role: &str,
     enable: bool,
     days: Option<i64>,
 ) -> AppResult<PropertyDto> {
@@ -1004,12 +1084,13 @@ pub async fn boost_property_owner(
             .execute(pool)
             .await?;
     } else {
-        if existing.status == 4 {
+        role::require_professional(user_role)?;
+        if existing.status == 4 || existing.review_status != "approved" {
             return Err(AppError::BadRequest(
-                "Private listings cannot be featured".to_string(),
+                "Only published listings can be featured".to_string(),
             ));
         }
-        if role != "admin" {
+        if user_role != role::ADMIN {
             let active_count: i64 = sqlx::query_scalar(
                 r#"
                 SELECT COUNT(*) FROM properties
@@ -1027,7 +1108,7 @@ pub async fn boost_property_owner(
                 ));
             }
         }
-        let d = days.unwrap_or(7).clamp(1, if role == "admin" { 365 } else { 7 });
+        let d = days.unwrap_or(7).clamp(1, if user_role == role::ADMIN { 365 } else { 7 });
         let until = chrono::Utc::now() + chrono::Duration::days(d);
         sqlx::query("UPDATE properties SET is_featured = TRUE, featured_until = $1 WHERE id = $2")
             .bind(until)
@@ -1041,18 +1122,25 @@ pub async fn boost_property_owner(
 
 pub async fn update_status(
     pool: &PgPool,
+    mailer: &Mailer,
     id: Uuid,
     user_id: Uuid,
     status: i16,
 ) -> AppResult<PropertyDto> {
-    ensure_owner(pool, id, user_id).await?;
+    let existing = ensure_owner(pool, id, user_id).await?;
+    let mut tx = pool.begin().await?;
+    if existing.status == STATUS_SOLD && status != STATUS_SOLD {
+        ensure_listing_slot(&mut tx, user_id).await?;
+    }
     sqlx::query("UPDATE properties SET status = $1 WHERE id = $2")
         .bind(status)
         .bind(id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
-    let updated = fetch_by_id_raw(pool, id, Some(user_id)).await?;
-    Ok(PropertyDto::from(updated))
+    tx.commit().await?;
+    let dto = PropertyDto::from(fetch_by_id_raw(pool, id, Some(user_id)).await?);
+    announce_once_public(pool, mailer, &dto).await;
+    Ok(dto)
 }
 
 pub async fn delete_property(

@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { BadgeCheck, Bell, Bookmark, CheckCheck, MessageSquare, TrendingDown } from 'lucide-react';
 import type { AppNotification, NotificationsResponse } from '@/lib/types';
+import type { Dictionary } from '@/lib/i18n/dictionaries/th';
 import { useApp } from './AppShell';
 import { apiProxy } from '@/lib/api-client';
 import { sanitizeInternalLink } from '@/lib/property-helpers';
@@ -15,6 +16,8 @@ function kindIcon(kind: string) {
     case 'saved_search_match':
       return <Bookmark size={18} color="var(--primary)" />;
     case 'property_verified':
+    case 'listing_approved':
+    case 'role_approved':
       return <BadgeCheck size={18} color="#059669" />;
     case 'new_inquiry':
     case 'inquiry_reply':
@@ -23,6 +26,18 @@ function kindIcon(kind: string) {
     default:
       return <Bell size={18} color="var(--primary)" />;
   }
+}
+
+/** The server writes these in English, so the title comes from the reader's language. */
+function kindTitle(kind: string, dict: Dictionary): string | undefined {
+  return {
+    listing_approved: dict.notifListingApproved,
+    listing_rejected: dict.notifListingRejected,
+    role_approved: dict.notifRoleApproved,
+    role_rejected: dict.notifRoleRejected,
+    agency_invitation: dict.notifAgencyInvitation,
+    lead_transferred: dict.notifLeadTransferred,
+  }[kind];
 }
 
 export function NotificationsClient({ initial }: { initial: NotificationsResponse }) {
@@ -76,7 +91,7 @@ export function NotificationsClient({ initial }: { initial: NotificationsRespons
           >
             <div style={{ marginTop: 2 }}>{kindIcon(n.kind)}</div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 700 }}>{n.title}</div>
+              <div style={{ fontWeight: 700 }}>{kindTitle(n.kind, dict) ?? n.title}</div>
               <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: 2 }}>{n.body}</div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', marginTop: 4 }}>
                 {new Date(n.created_at).toLocaleString()}

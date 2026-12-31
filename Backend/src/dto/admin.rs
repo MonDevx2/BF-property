@@ -16,6 +16,8 @@ pub struct AdminOverviewResponse {
     pub open_reports: i64,
     pub total_inquiries: i64,
     pub pending_appointments: i64,
+    pub pending_reviews: i64,
+    pub pending_applications: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
@@ -30,6 +32,9 @@ pub struct AdminUserItem {
     pub last_sign_in_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub listing_count: i64,
+    pub suspended_until: Option<DateTime<Utc>>,
+    pub suspension_reason: Option<String>,
+    pub license_no: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]
@@ -47,6 +52,13 @@ pub struct AdminPropertyItem {
     pub view_count: i64,
     pub owner_name: String,
     pub owner_email: String,
+    pub owner_role: String,
+    pub owner_email_verified: bool,
+    pub owner_suspended: bool,
+    pub review_status: String,
+    pub review_note: Option<String>,
+    /// Send this back with a review, so that it covers the version the reviewer read
+    pub submitted_at: DateTime<Utc>,
     pub open_reports: i64,
     pub created_at: DateTime<Utc>,
 }
@@ -62,8 +74,28 @@ pub struct AdminListQuery {
 
 #[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
 pub struct UpdateUserRoleRequest {
-    #[validate(length(min = 4, max = 10))]
+    /// user, agent, agency_owner, moderator or admin
+    #[validate(length(min = 4, max = 20))]
     pub role: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct ReviewPropertyRequest {
+    pub approve: bool,
+    /// Required when the listing is turned down; the owner reads it
+    #[validate(length(max = 1000))]
+    pub note: Option<String>,
+    /// `submitted_at` of the version that was read. Required to approve.
+    pub submitted_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Deserialize, Validate, ToSchema)]
+pub struct SuspendUserRequest {
+    /// 0 lifts the suspension. Moderators can set up to 30 days.
+    #[validate(range(min = 0, max = 3650))]
+    pub days: i64,
+    #[validate(length(max = 500))]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]

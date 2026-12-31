@@ -214,6 +214,21 @@ export function PropertyDetailClient({
         <span>/</span>
         <span className={styles.breadcrumbCurrent}>{property.name}</span>
       </nav>
+      {property.review_status === 'pending' || property.review_status === 'rejected' ? (
+        <div className={`alert ${property.review_status === 'rejected' ? 'alert-error' : 'alert-info'}`} style={{ marginBottom: '1rem' }} data-testid="review-banner">
+          <strong>{property.review_status === 'pending' ? dict.reviewPending : dict.reviewRejected}</strong>{' '}
+          {user?.id !== property.owner_id
+            ? dict.reviewStaffHint
+            : property.review_status === 'pending'
+              ? dict.reviewPendingHint
+              : property.review_note}
+          {user?.id === property.owner_id && property.review_status === 'rejected' ? (
+            <div style={{ marginTop: 6 }}>
+              <Link href={`/listings/${property.id}/edit`} className="btn btn-primary btn-sm">{dict.reviewFixAndResend}</Link>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className={styles.topBar}>
         <div className={styles.badges}>

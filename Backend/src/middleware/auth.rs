@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::models::role;
 use crate::utils::jwt::verify_access_token;
 use crate::AppState;
 use axum::extract::FromRequestParts;
@@ -104,8 +105,27 @@ impl FromRequestParts<AppState> for AdminUser {
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
         let user = AuthUser::from_request_parts(parts, state).await?;
-        if user.role != "admin" {
+        if user.role != role::ADMIN {
             return Err(AppError::Forbidden("Admin access required".to_string()));
+        }
+        Ok(Self(user))
+    }
+}
+
+/// Moderators and admins: they review listings and reports.
+#[derive(Debug, Clone)]
+pub struct StaffUser(pub AuthUser);
+
+impl FromRequestParts<AppState> for StaffUser {
+    type Rejection = AppError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let user = AuthUser::from_request_parts(parts, state).await?;
+        if !role::is_staff(&user.role) {
+            return Err(AppError::Forbidden("Moderator access required".to_string()));
         }
         Ok(Self(user))
     }

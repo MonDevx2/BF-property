@@ -7,6 +7,7 @@ import { BadgeCheck, Bell, Bookmark, Camera, KeyRound, MessageSquare, Pencil, Sh
 import type { ApiResponse, UserProfile } from '@/lib/types';
 import { useApp } from './AppShell';
 import { apiProxy, authPost } from '@/lib/api-client';
+import { isStaff, roleLabel } from '@/lib/roles';
 import { getGenderLabel, resolveImageUrl } from '@/lib/property-helpers';
 
 export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
@@ -167,6 +168,10 @@ export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
           <div style={{ fontSize: '0.78rem', color: 'var(--text-subtle)' }}>{dict.birthday}</div>
           <div style={{ fontWeight: 600 }}>{profile.birthday || '-'}</div>
         </div>
+        <div className="card" style={{ padding: '0.9rem', background: 'var(--surface-alt)' }}>
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-subtle)' }}>{dict.roleLabel}</div>
+          <div style={{ fontWeight: 600 }}>{roleLabel(profile.role, dict)}</div>
+        </div>
       </div>
 
       <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap' }}>
@@ -190,7 +195,7 @@ export function ProfileView({ initialUser }: { initialUser: UserProfile }) {
           <Bell size={15} />
           <span>{dict.notificationsTitle}</span>
         </Link>
-        {profile.role === 'admin' ? (
+        {isStaff(profile) ? (
           <Link href="/admin" className="btn btn-accent btn-sm">
             <ShieldCheck size={15} />
             <span>{dict.adminPanel}</span>
@@ -271,7 +276,7 @@ export function EditProfileForm({ initialUser }: { initialUser: UserProfile }) {
 
       <label className="field">
         <span className="field-label">{dict.licenseLabel}</span>
-        <input className="input" maxLength={80} value={licenseNo} onChange={(e) => setLicenseNo(e.target.value)} />
+        <input className="input" readOnly={initialUser.is_verified_agent && Boolean(initialUser.license_no)} maxLength={80} value={licenseNo} onChange={(e) => setLicenseNo(e.target.value)} />
       </label>
 
       <label className="field">

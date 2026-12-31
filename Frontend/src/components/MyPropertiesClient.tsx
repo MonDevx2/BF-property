@@ -10,6 +10,7 @@ import { SocialShareModal } from './SocialShareModal';
 import { formatPrice } from '@/lib/currency';
 import { buildPropertyShareCaption } from '@/lib/social-share';
 import { apiProxy } from '@/lib/api-client';
+import { isProfessional } from '@/lib/roles';
 
 export function MyPropertiesClient({
   initialItems,
@@ -18,7 +19,7 @@ export function MyPropertiesClient({
   initialItems: Property[];
   analytics: OwnerAnalytics | null;
 }) {
-  const { dict, toast, locale, currency, exchangeRates } = useApp();
+  const { user, dict, toast, locale, currency, exchangeRates } = useApp();
   const [items, setItems] = useState(initialItems);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -49,8 +50,9 @@ export function MyPropertiesClient({
       });
       setItems((prev) => prev.map((p) => (p.id === id ? res.data : p)));
       toast(dict.updateStatus, 'success');
-    } catch {
-      toast(dict.contactError, 'error');
+    } catch (err) {
+      const full = err instanceof Error && /open listings/.test(err.message);
+      toast(full ? dict.listingLimitReached : dict.contactError, 'error');
     }
   };
 
@@ -209,6 +211,11 @@ export function MyPropertiesClient({
               property={prop}
               footerActions={
                 <>
+                  {prop.review_status === 'rejected' ? (
+                    <div className="alert alert-error" style={{ width: '100%', margin: 0 }}>
+                      <strong>{dict.reviewNoteLabel}:</strong> {prop.review_note}
+                    </div>
+                  ) : null}
                   <select
                     aria-label={dict.updateStatus}
                     className="select"
@@ -221,16 +228,18 @@ export function MyPropertiesClient({
                     <option value={3}>{dict.statusSold}</option>
                     <option value={4}>{dict.statusPrivate}</option>
                   </select>
-                  <button
-                    type="button"
-                    className={`btn btn-sm ${prop.is_featured ? 'btn-accent' : 'btn-secondary'}`}
-                    onClick={() => void handleBoostToggle(prop)}
-                    title={dict.boostLimitHint}
-                  >
-                    <Sparkles size={13} /> {prop.is_featured ? dict.boostedActive : dict.boostListing}
-                  </button>
+                  {isProfessional(user) && prop.review_status === 'approved' ? (
+                    <button
+                      type="button"
+                      className={`btn btn-sm ${prop.is_featured ? 'btn-accent' : 'btn-secondary'}`}
+                      onClick={() => void handleBoostToggle(prop)}
+                      title={dict.boostLimitHint}
+                    >
+                      <Sparkles size={13} /> {prop.is_featured ? dict.boostedActive : dict.boostListing}
+                    </button>
+                  ) : null}
                   <Link href={`/listings/${prop.id}/edit`} className="btn btn-secondary btn-sm">
-                    <Pencil size={13} /> {dict.editListing}
+                    <Pencil size={13} /> {prop.review_status === 'rejected' ? dict.reviewFixAndResend : dict.editListing}
                   </Link>
                   <button type="button" className="btn btn-secondary btn-sm" onClick={() => openInquiries(prop)}>
                     <MessageSquare size={13} /> {dict.viewInquiries}
