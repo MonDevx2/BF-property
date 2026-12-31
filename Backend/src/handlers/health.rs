@@ -87,5 +87,6 @@ pub async fn system_status(
     Ok(Json(ApiResponse::new(SystemStatusResponse {
         maintenance,
         announcement,
+        hotels_enabled: state.config.hotels_enabled(),
     })))
 }

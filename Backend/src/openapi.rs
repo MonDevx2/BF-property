@@ -18,6 +18,7 @@ use crate::dto::common::{
     PaginationMeta, SystemStatusResponse,
 };
 use crate::dto::crm::{CreateAgentReviewRequest, CreateLeadRequest, UpdateLeadRequest};
+use crate::dto::hotel::{CancelHotelBookingRequest, CreateHotelBookingRequest, HotelSlipForm};
 use crate::dto::inquiry::{
     CreateInquiryReplyRequest, CreateInquiryRequest, SubscribeRequest,
     UpdateAppointmentStatusRequest,
@@ -35,6 +36,9 @@ use crate::models::alert::{NotificationItem, NotificationsResponse, SavedSearch}
 use crate::models::chat::{
     BlockedUserItem, ChatMessageDto, ChatReportItem, ChatRoomSummary, ChatRoomsListResponse,
     PushSubscriptionItem,
+};
+use crate::models::hotel::{
+    HotelBooking, HotelCancellationQuote, HotelInfo, HotelOffer, HotelPromptPayQr,
 };
 use crate::models::inquiry::{
     ContactInquiry, InquiryReply, InquiryThreadSummary, MyInquiriesResponse, Subscription,
@@ -168,6 +172,15 @@ impl Modify for SecurityAddon {
         handlers::roles::decide_application,
         handlers::agency::get_agency,
         handlers::agency::rename_agency,
+        handlers::hotels::hotel_info,
+        handlers::hotels::search_rooms,
+        handlers::hotels::create_booking,
+        handlers::hotels::list_bookings,
+        handlers::hotels::get_booking,
+        handlers::hotels::booking_qr,
+        handlers::hotels::send_slip,
+        handlers::hotels::cancellation_quote,
+        handlers::hotels::cancel_booking,
         handlers::agency::invite_member,
         handlers::agency::remove_member,
         handlers::agency::list_invitations,
@@ -258,6 +271,9 @@ impl Modify for SecurityAddon {
         CreateChatReportRequest,
         RegisterPushDeviceRequest,
         WsTicketResponse,
+        CreateHotelBookingRequest,
+        CancelHotelBookingRequest,
+        HotelSlipForm,
         SavedSearch,
         CreateSavedSearchRequest,
         NotificationItem,
@@ -348,6 +364,12 @@ impl Modify for SecurityAddon {
         ApiResponse<AdminPropertyItem>,
         ApiResponse<Subscription>,
         ApiResponse<Vec<String>>,
+        ApiResponse<HotelInfo>,
+        ApiResponse<Vec<HotelOffer>>,
+        ApiResponse<HotelBooking>,
+        ApiResponse<Vec<HotelBooking>>,
+        ApiResponse<HotelPromptPayQr>,
+        ApiResponse<HotelCancellationQuote>,
         ApiResponse<ReferenceOptions>,
         ApiResponse<ExchangeRatesDto>,
         PaginatedResponse<PropertyDto>,

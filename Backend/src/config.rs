@@ -23,6 +23,9 @@ pub struct Config {
     pub enable_swagger: bool,
     /// New listings wait for a moderator before they go public.
     pub listing_review: bool,
+    /// BFhotel behind BF-API-GATEWAY. Without both values, hotel booking is off.
+    pub bfhotel_api_url: Option<String>,
+    pub bfhotel_api_key: Option<String>,
     pub smtp_host: Option<String>,
     pub smtp_port: u16,
     pub smtp_user: Option<String>,
@@ -97,6 +100,14 @@ impl Config {
         let listing_review = env::var("LISTING_REVIEW")
             .map(|v| !matches!(v.to_lowercase().as_str(), "0" | "false" | "no"))
             .unwrap_or(true);
+        let bfhotel_api_url = env::var("BFHOTEL_API_URL")
+            .ok()
+            .map(|s| s.trim().trim_end_matches('/').to_string())
+            .filter(|s| !s.is_empty());
+        let bfhotel_api_key = env::var("BFHOTEL_API_KEY")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         let smtp_host = env::var("SMTP_HOST")
             .ok()
             .map(|s| s.trim().to_string())
@@ -136,6 +147,8 @@ impl Config {
             web_proxy_secret,
             enable_swagger,
             listing_review,
+            bfhotel_api_url,
+            bfhotel_api_key,
             smtp_host,
             smtp_port,
             smtp_user,
@@ -144,7 +157,16 @@ impl Config {
         }
     }
 
+    pub fn hotels_enabled(&self) -> bool {
+        self.bfhotel_api_url.is_some() && self.bfhotel_api_key.is_some()
+    }
+
     pub fn validate_security(&self) -> Result<(), String> {
+        if self.bfhotel_api_url.is_some() != self.bfhotel_api_key.is_some() {
+            return Err(
+                "Set both BFHOTEL_API_URL and BFHOTEL_API_KEY, or neither of them".to_string(),
+            );
+        }
         if self.app_env.eq_ignore_ascii_case("production") {
             let secret_lower = self.jwt_secret.to_ascii_lowercase();
             if self.jwt_secret.len() < 32
@@ -201,6 +223,8 @@ impl Config {
             enable_swagger: true,
             // Tests of other features publish straight away; the review tests turn this on.
             listing_review: false,
+            bfhotel_api_url: None,
+            bfhotel_api_key: None,
             smtp_host: None,
             smtp_port: 1025,
             smtp_user: None,
@@ -243,6 +267,18 @@ mod tests {
         let mut c = prod_config();
         c.web_proxy_secret = Some("short".into());
         assert!(c.validate_security().is_err());
+    }
+
+    #[test]
+    fn hotel_booking_needs_both_values() {
+        let mut c = prod_config();
+        c.bfhotel_api_url = Some("http://bf-gateway:8090/hotel".into());
+        assert!(c.validate_security().is_err());
+        assert!(!c.hotels_enabled());
+
+        c.bfhotel_api_key = Some("a-key-shared-with-the-hotel".into());
+        assert!(c.validate_security().is_ok());
+        assert!(c.hotels_enabled());
     }
 
     #[test]

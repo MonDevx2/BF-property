@@ -12,12 +12,13 @@ pub mod utils;
 use crate::config::Config;
 use crate::middleware::rate_limit::{rate_limit_middleware, RateLimiter};
 use crate::openapi::ApiDoc;
+use crate::services::hotel_client::HotelClient;
 use crate::utils::mailer::Mailer;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{header, HeaderName, HeaderValue, Method};
 use axum::middleware::from_fn_with_state;
 use axum::routing::{delete, get, patch, post, put};
-use axum::Router;
+use axum::{Extension, Router};
 use sqlx::PgPool;
 use std::time::Duration;
 use tower_http::cors::CorsLayer;
@@ -183,7 +184,23 @@ pub fn build_router(state: AppState) -> Router {
             rate_limit_middleware,
         ));
 
+    let upload_hotel_slip_route = Router::new()
+        .route(
+            "/hotel-bookings/{id}/slips",
+            post(handlers::hotels::send_slip),
+        )
+        .layer(DefaultBodyLimit::max(6 * 1024 * 1024))
+        .layer(from_fn_with_state(
+            write_limiter.clone(),
+            rate_limit_middleware,
+        ));
+
     let rate_limited_write_routes = Router::new()
+        .route("/hotel-bookings", post(handlers::hotels::create_booking))
+        .route(
+            "/hotel-bookings/{id}/cancel",
+            post(handlers::hotels::cancel_booking),
+        )
         .route(
             "/properties/{id}/report",
             post(handlers::reports::report_property),
@@ -231,6 +248,7 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/admin", admin_routes)
         .merge(upload_images_route)
         .merge(upload_avatar_route)
+        .merge(upload_hotel_slip_route)
         .merge(rate_limited_write_routes)
         .route("/crm/leads", get(handlers::crm::list_leads))
         .route(
@@ -360,6 +378,18 @@ pub fn build_router(state: AppState) -> Router {
             "/notifications/{id}/read",
             patch(handlers::alerts::mark_notification_read),
         )
+        .route("/hotels", get(handlers::hotels::hotel_info))
+        .route("/hotels/search", get(handlers::hotels::search_rooms))
+        .route("/hotel-bookings", get(handlers::hotels::list_bookings))
+        .route("/hotel-bookings/{id}", get(handlers::hotels::get_booking))
+        .route(
+            "/hotel-bookings/{id}/promptpay-qr",
+            get(handlers::hotels::booking_qr),
+        )
+        .route(
+            "/hotel-bookings/{id}/cancellation-quote",
+            get(handlers::hotels::cancellation_quote),
+        )
         .route("/favorites", get(handlers::favorites::list_favorites))
         .route(
             "/favorites/{property_id}",
@@ -383,6 +413,7 @@ pub fn build_router(state: AppState) -> Router {
             "/reference/transit-stations",
             get(handlers::reference::transit_stations),
         )
+        .layer(Extension(HotelClient::from_config(&state.config)))
         .layer(from_fn_with_state(global_limiter, rate_limit_middleware));
 
     let upload_service = Router::new()

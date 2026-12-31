@@ -7,6 +7,7 @@ pub mod chat;
 pub mod crm;
 pub mod favorites;
 pub mod health;
+pub mod hotels;
 pub mod inquiries;
 pub mod properties;
 pub mod reference;

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   ArrowUp,
+  BedDouble,
   Bell,
   Bookmark,
   Briefcase,
@@ -95,6 +96,7 @@ export function AppShell({
   initialTheme,
   initialExchangeRates = DEFAULT_EXCHANGE_RATES,
   announcement,
+  hotelsEnabled = false,
   children,
 }: {
   initialUser: UserProfile | null;
@@ -103,6 +105,7 @@ export function AppShell({
   initialTheme: ThemeMode;
   initialExchangeRates?: ExchangeRates;
   announcement: { active: boolean; text: string | null };
+  hotelsEnabled?: boolean;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -436,6 +439,15 @@ export function AppShell({
               <Search size={15} />
               <span>{dict.navProperties}</span>
             </Link>
+            {hotelsEnabled ? (
+              <Link
+                href="/hotels"
+                className={`${styles.navLink} ${isActive('/hotels') ? styles.navActive : ''}`}
+              >
+                <BedDouble size={15} />
+                <span>{dict.navHotels}</span>
+              </Link>
+            ) : null}
             <Link
               href="/agents"
               className={`${styles.navLink} ${isActive('/agents') ? styles.navActive : ''}`}
@@ -673,6 +685,17 @@ export function AppShell({
                         <Heart size={16} />
                         <span>{dict.navFavorites}</span>
                       </Link>
+                      {hotelsEnabled ? (
+                        <Link
+                          href="/hotel-bookings"
+                          role="menuitem"
+                          onClick={() => setAccountOpen(false)}
+                          className={`${styles.accountMenuItem} ${isActive('/hotel-bookings') ? styles.accountMenuItemActive : ''}`}
+                        >
+                          <BedDouble size={16} />
+                          <span>{dict.navHotelBookings}</span>
+                        </Link>
+                      ) : null}
                       <Link
                         href="/saved-searches"
                         role="menuitem"
@@ -836,6 +859,16 @@ export function AppShell({
                     <Search size={16} />
                     <span className={styles.mobileTileLabel}>{dict.navProperties}</span>
                   </Link>
+                  {hotelsEnabled ? (
+                    <Link
+                      href="/hotels"
+                      onClick={() => setMobileOpen(false)}
+                      className={`${styles.mobileTile} ${isActive('/hotels') ? styles.mobileTileActive : ''}`}
+                    >
+                      <BedDouble size={16} />
+                      <span className={styles.mobileTileLabel}>{dict.navHotels}</span>
+                    </Link>
+                  ) : null}
                   <Link
                     href="/agents"
                     onClick={() => setMobileOpen(false)}
@@ -946,6 +979,16 @@ export function AppShell({
                       <MessageSquare size={16} />
                       <span className={styles.mobileTileLabel}>{dict.navInquiriesShort}</span>
                     </Link>
+                    {hotelsEnabled ? (
+                      <Link
+                        href="/hotel-bookings"
+                        onClick={() => setMobileOpen(false)}
+                        className={`${styles.mobileTile} ${isActive('/hotel-bookings') ? styles.mobileTileActive : ''}`}
+                      >
+                        <BedDouble size={16} />
+                        <span className={styles.mobileTileLabel}>{dict.navHotelBookings}</span>
+                      </Link>
+                    ) : null}
                     <Link
                       href="/saved-searches"
                       onClick={() => setMobileOpen(false)}

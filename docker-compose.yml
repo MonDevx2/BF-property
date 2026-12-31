@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bfproperty}
       POSTGRES_DB: ${POSTGRES_DB:-bfproperty}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -52,11 +52,13 @@ services:
       WEB_PROXY_SECRET: ${WEB_PROXY_SECRET:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
       LISTING_REVIEW: ${LISTING_REVIEW:-true}
+      BFHOTEL_API_URL: ${BFHOTEL_API_URL:-}
+      BFHOTEL_API_KEY: ${BFHOTEL_API_KEY:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_FROM: ${SMTP_FROM:-noreply@bf-property.local}
     ports:
-      - "${API_BIND:-127.0.0.1}:8080:8080"
+      - "${API_BIND:-127.0.0.1}:${API_PORT:-8080}:8080"
     volumes:
       - api_uploads:/app/uploads
 
@@ -66,6 +68,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8080}
+        HOTEL_IMAGE_ORIGINS: ${HOTEL_IMAGE_ORIGINS:-https://images.unsplash.com}
     container_name: bf-property-web
     restart: unless-stopped
     security_opt:
@@ -78,7 +81,7 @@ services:
       WEB_PROXY_SECRET: ${WEB_PROXY_SECRET:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:
-      - "${WEB_BIND:-127.0.0.1}:3000:3000"
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
 
 volumes:
   pgdata:

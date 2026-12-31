@@ -423,3 +423,28 @@ Migration: `Backend/migrations/20260106000008_v2_7_listing_review_and_roles.sql`
 ### 4. ข้อควรรู้ตอนพัฒนาต่อ
 - endpoint กลุ่มใหม่ต้องเพิ่ม prefix ใน `ALLOWED_PROXY_PREFIXES` ที่ `Frontend/src/lib/bff-helpers.ts` ไม่อย่างนั้นเว็บจะตอบ `Invalid API proxy path`
 - เทสต์อยู่ที่ `Backend/tests/v2_7_review_and_roles.rs` และ `Frontend/src/__tests__/review-and-roles.test.tsx`
+
+## v2.8 จองห้องพัก BFhotel
+
+Migration: `Backend/migrations/20260107000009_v2_8_hotel_bookings.sql`
+
+### 1. ใครเก็บอะไร
+- BFhotel เป็นเจ้าของห้อง ราคา เงื่อนไข เงิน และสถานะการจอง BF-property ไม่คำนวณราคาเอง
+- ตาราง `hotel_bookings` เก็บว่าการจองเป็นของผู้ใช้คนไหน และสถานะล่าสุดที่โรงแรมบอก (`reservation` เป็น JSONB)
+- รูปสลิปและเลขบัญชีรับเงินคืนส่งต่อให้โรงแรมเท่านั้น ไม่เก็บไว้ที่ BF-property
+
+### 2. การคุยกับโรงแรม
+- `hotel_client.rs` เรียก `{BFHOTEL_API_URL}/api/v1/partner` พร้อม header `X-Partner-Key`
+- error แบบ `503 SERVICE_UNAVAILABLE` แปลว่าไม่รู้ว่าโรงแรมทำรายการไปแล้วหรือยัง ส่วน error อื่นแปลว่าโรงแรมปฏิเสธ
+- `id` ของการจองสร้างจากฝั่งเว็บหรือแอป และใช้เป็นเลขอ้างอิงที่โรงแรม ส่งซ้ำด้วย `id` เดิมจึงไม่เกิดการจองซ้ำ
+- ราคาที่ลูกค้าเห็นถูกส่งไปด้วยเสมอ ถ้าราคาหรือยอดคืนเงินเปลี่ยน โรงแรมตอบ `409`
+
+### 3. สถานะและการแจ้งเตือน
+- `SENDING` คือรอคำตอบจากโรงแรม ถ้าเกิน 10 นาทีแล้วโรงแรมไม่มีรายการนี้จะเป็น `FAILED` นอกนั้นเป็นสถานะของ BFhotel
+- ทุก 1 นาที API ถามโรงแรมว่ามีการจองไหนเปลี่ยนบ้าง แล้วแจ้งเตือนในเว็บและทางอีเมล ตำแหน่งล่าสุดเก็บใน `system_settings` ชื่อ `hotel_sync_cursor`
+- หนึ่งบัญชีมีการจองที่ยังไม่จ่ายมัดจำได้ไม่เกิน 3 รายการ
+
+### 4. ข้อควรรู้ตอนพัฒนาต่อ
+- `GET /system/status` มี `hotels_enabled` ให้เว็บและแอปใช้ตัดสินว่าจะแสดงเมนูโรงแรมหรือไม่
+- รูปห้องมาจากเว็บอื่น ถ้าโรงแรมเปลี่ยนที่เก็บรูป ให้เพิ่มใน `HOTEL_IMAGE_ORIGINS` แล้ว build เว็บใหม่
+- เทสต์อยู่ที่ `Backend/tests/v2_8_hotel_bookings.rs` (มี BFhotel จำลองในตัว) และ `Frontend/src/__tests__/hotels.test.tsx`

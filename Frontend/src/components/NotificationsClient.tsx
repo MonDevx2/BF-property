@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, Bell, Bookmark, CheckCheck, MessageSquare, TrendingDown } from 'lucide-react';
+import { BadgeCheck, BedDouble, Bell, Bookmark, CheckCheck, MessageSquare, TrendingDown } from 'lucide-react';
 import type { AppNotification, NotificationsResponse } from '@/lib/types';
 import type { Dictionary } from '@/lib/i18n/dictionaries/th';
 import { useApp } from './AppShell';
@@ -10,6 +10,7 @@ import { apiProxy } from '@/lib/api-client';
 import { sanitizeInternalLink } from '@/lib/property-helpers';
 
 function kindIcon(kind: string) {
+  if (kind.startsWith('hotel_')) return <BedDouble size={18} color="var(--accent)" />;
   switch (kind) {
     case 'price_drop':
       return <TrendingDown size={18} color="#dc2626" />;
@@ -37,6 +38,12 @@ function kindTitle(kind: string, dict: Dictionary): string | undefined {
     role_rejected: dict.notifRoleRejected,
     agency_invitation: dict.notifAgencyInvitation,
     lead_transferred: dict.notifLeadTransferred,
+    hotel_booking_received: dict.notifHotelReceived,
+    hotel_confirmed: dict.notifHotelConfirmed,
+    hotel_cancelled: dict.notifHotelCancelled,
+    hotel_slip_rejected: dict.notifHotelSlipRejected,
+    hotel_refunded: dict.notifHotelRefunded,
+    hotel_booking_failed: dict.notifHotelFailed,
   }[kind];
 }
 
@@ -108,7 +115,7 @@ export function NotificationsClient({ initial }: { initial: NotificationsRespons
                       if (!n.is_read) void markRead(n.id);
                     }}
                   >
-                    {dict.exploreListings}
+                    {n.kind.startsWith('hotel_') ? dict.hotelViewBooking : dict.exploreListings}
                   </Link>
                 ) : null;
               })()}

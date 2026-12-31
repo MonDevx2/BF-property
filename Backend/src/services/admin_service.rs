@@ -450,6 +450,7 @@ pub async fn update_system_settings(
     admin_id: Uuid,
     admin_email: &str,
     req: UpdateSystemSettingsRequest,
+    hotels_enabled: bool,
 ) -> AppResult<SystemStatusResponse> {
     let cleaned_text = req
         .announcement_text
@@ -501,6 +502,7 @@ pub async fn update_system_settings(
             active: req.announcement_active,
             text: cleaned_text,
         },
+        hotels_enabled,
     })
 }
 

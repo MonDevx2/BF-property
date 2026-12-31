@@ -1,6 +1,7 @@
 pub mod agency;
 pub mod alert;
 pub mod chat;
+pub mod hotel;
 pub mod inquiry;
 pub mod market;
 pub mod property;

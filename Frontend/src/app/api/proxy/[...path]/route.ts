@@ -13,7 +13,8 @@ const MAX_JSON_BODY = 2 * 1024 * 1024;
 function isUploadPath(segments: string[]): boolean {
   return (
     segments[0] === 'uploads' ||
-    (segments[0] === 'users' && segments[1] === 'me' && segments[2] === 'avatar')
+    (segments[0] === 'users' && segments[1] === 'me' && segments[2] === 'avatar') ||
+    (segments[0] === 'hotel-bookings' && segments[2] === 'slips')
   );
 }
 

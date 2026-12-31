@@ -326,6 +326,105 @@ export interface SystemStatus {
     active: boolean;
     text: string | null;
   };
+  /** Rooms at BFhotel can be searched and booked. Older API versions leave it out. */
+  hotels_enabled?: boolean;
+}
+
+export interface HotelRoomType {
+  id: number;
+  name: string;
+  name_en: string | null;
+  description: string | null;
+  base_price: number;
+  max_adults: number;
+  max_children: number;
+  size_sqm: number;
+  bed_type: string | null;
+  photo_url: string | null;
+  amenities: string[];
+}
+
+export interface HotelInfo {
+  hotel: {
+    name: string;
+    address: string;
+    province: string;
+    phone: string;
+    latitude: number;
+    longitude: number;
+    check_in_time: string;
+    check_out_time: string;
+  };
+  terms: {
+    deposit_percent: number;
+    hold_hours: number;
+    free_cancel_days: number;
+    late_cancel_fee_percent: number;
+    no_show_fee_percent: number;
+  };
+  room_types: HotelRoomType[];
+}
+
+export interface HotelOffer {
+  room_type: HotelRoomType;
+  nights: number;
+  available_rooms: number;
+  average_nightly_rate: number;
+  tax_amount: number;
+  total_amount: number;
+  deposit_amount: number;
+}
+
+export interface HotelReservation {
+  confirmation_code: string;
+  status: string;
+  room_type_id: number;
+  room_type_name: string;
+  room_type_name_en: string | null;
+  check_in_date: string;
+  check_out_date: string;
+  nights: number;
+  adults: number;
+  children: number;
+  total_amount: number;
+  paid_amount: number;
+  refunded_amount: number;
+  balance_due: number;
+  deposit_due: number;
+  deposit_due_at: string | null;
+  free_cancel_until: string | null;
+  late_cancel_fee_percent: number;
+  no_show_fee_percent: number;
+  cancellable: boolean;
+  close_reason: string | null;
+  payments: { amount: number; status: 'PENDING' | 'COMPLETED' | 'FAILED' | 'REFUNDED'; sent_at: string | null }[];
+  refunds: { amount: number; status: 'PENDING' | 'COMPLETED' | 'REJECTED' }[];
+  updated_at: string;
+}
+
+export interface HotelBooking {
+  id: string;
+  /** SENDING until the hotel answers, FAILED when it never received the booking, then the hotel's own status. */
+  status: string;
+  check_in_date: string;
+  check_out_date: string;
+  reservation: HotelReservation | null;
+  created_at: string;
+}
+
+export interface HotelPromptPayQr {
+  prompt_pay_id: string;
+  merchant_name: string;
+  amount: number;
+  payload: string;
+}
+
+export interface HotelCancellationQuote {
+  cancellable: boolean;
+  paid: number;
+  fee: number;
+  refund: number;
+  pending_slips: number;
 }
 
 export interface SearchFiltersState {
