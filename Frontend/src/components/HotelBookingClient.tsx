@@ -5,7 +5,7 @@ import Link from 'next/link';
 import type { ApiResponse, HotelBooking, HotelCancellationQuote, HotelPromptPayQr, HotelReservation } from '@/lib/types';
 import { apiProxy, ClientApiError } from '@/lib/api-client';
 import {
-  amountDue, bookedRoomName, fill, formatBaht, formatDay, formatMoment, hasPendingSlip, hotelStatus,
+  amountDue, bookedRoomName, fill, formatBaht, formatDay, formatMoment, hasPendingSlip, hotelStatus, todayAtHotel,
 } from '@/lib/hotel';
 import { buildQrSvgPath, encodeQrMatrix } from '@/lib/qr-svg';
 import { useApp } from './AppShell';
@@ -318,7 +318,8 @@ function Cancel({ booking, r, onChange }: { booking: HotelBooking; r: HotelReser
   if (!quote) {
     return (
       <section className={`card ${styles.panel}`}>
-        {r.free_cancel_until && r.late_cancel_fee_percent > 0 ? (
+        {/* Once the free days have passed, the fee is shown when asking to cancel */}
+        {r.free_cancel_until && r.late_cancel_fee_percent > 0 && r.free_cancel_until >= todayAtHotel() ? (
           <span className={styles.small}>
             {fill(dict.hotelFreeCancelUntil, { day: formatDay(r.free_cancel_until, locale) })}
           </span>
