@@ -12,7 +12,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   if (user) redirect(next);
   return (
     <div style={{ display: 'flex', justifyContent: 'center', padding: '3.5rem 1.25rem' }}>
-      <SignInForm next={next} />
+      <SignInForm next={next} staff={Boolean(process.env.HRM_WEB_URL)} />
     </div>
   );
 }

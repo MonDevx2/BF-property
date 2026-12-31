@@ -37,6 +37,8 @@ pub struct AdminUserItem {
     pub suspended_until: Option<DateTime<Utc>>,
     pub suspension_reason: Option<String>,
     pub license_no: Option<String>,
+    /// Signs in with BF-HRM, which also decides the role
+    pub is_hrm: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow, ToSchema)]

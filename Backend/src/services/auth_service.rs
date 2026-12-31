@@ -34,6 +34,25 @@ pub async fn ensure_not_suspended(pool: &PgPool, user_id: Uuid) -> AppResult<()>
     }
 }
 
+/// For a person whose identity something else already proved
+pub(crate) async fn open_session(
+    pool: &PgPool,
+    config: &Config,
+    user_id: Uuid,
+) -> AppResult<AuthResponse> {
+    let user: UserRow = sqlx::query_as(
+        r#"
+        UPDATE users SET last_sign_in_at = NOW() WHERE id = $1
+        RETURNING id, email, password_hash, display_name, photo_url, phone, gender, birthday,
+                  role, token_version, email_verified_at, bio, agency_name, license_no, is_verified_agent, response_rate, last_sign_in_at, created_at, updated_at
+        "#,
+    )
+    .bind(user_id)
+    .fetch_one(pool)
+    .await?;
+    issue_token_pair(pool, config, user).await
+}
+
 async fn issue_token_pair(
     pool: &PgPool,
     config: &Config,
@@ -381,7 +400,8 @@ pub async fn forgot_password(
 ) -> AppResult<Option<String>> {
     let normalized = email.trim().to_ascii_lowercase();
     let user: Option<(Uuid, String)> =
-        sqlx::query_as("SELECT id, locale FROM users WHERE email = $1")
+        // Staff from BF-HRM have no password here, and a new one would get around BF-HRM
+        sqlx::query_as("SELECT id, locale FROM users WHERE email = $1 AND hrm_employee_id IS NULL")
             .bind(&normalized)
             .fetch_optional(pool)
             .await?;

@@ -103,6 +103,18 @@ scripts/server.sh restore 20270131-030000   # กู้คืนจากเว�
 
 BF-property อยู่ในเครือข่าย Docker ชื่อ `bf-property_default` เหมือนตอนรันแบบปกติ [BF-API-GATEWAY](https://github.com/MonDevx2/BF-API-GATEWAY) จึงต่อได้โดยไม่ต้องแก้อะไร ใส่ `BFHOTEL_API_URL` และ `BFHOTEL_API_KEY` ใน `.env.production` แล้วรัน `scripts/server.sh up`
 
+## ให้ทีมงานเข้าหลังบ้านด้วยบัญชี BF-HRM
+
+ตั้ง 3 ค่าใน `.env.production` แล้วรัน `scripts/server.sh up`
+
+| ค่า | ใส่อะไร |
+| :--- | :--- |
+| `HRM_API_URL` | ที่อยู่ gateway ที่ลงท้ายด้วย `/hrm` เช่น `http://bf-gateway:8090/hrm` |
+| `HRM_SERVICE_KEY` | ค่าเดียวกับ `BFPROPERTY_SERVICE_KEY` ของ BF-HRM |
+| `HRM_WEB_URL` | ที่อยู่เว็บ BF-HRM ที่พนักงานเปิด |
+
+หน้าเข้าสู่ระบบจะมีลิงก์สำหรับทีมงาน บทบาทและการปิดบัญชีทำที่ BF-HRM มีผลที่นี่ภายในราว 30 วินาที บัญชีทีมงานเดิมให้แอดมินกด **ผูกกับ BF-HRM** ที่แท็บผู้ใช้งาน ควรเหลือแอดมินที่มีรหัสผ่านของตัวเองไว้ 1 บัญชี เผื่อ BF-HRM ใช้งานไม่ได้
+
 ## เมื่อมีปัญหา
 
 ```bash

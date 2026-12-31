@@ -43,6 +43,7 @@ export default async function AdminPage() {
           }
         }
         initialStatus={sysStatus}
+        hrmConnected={Boolean(process.env.HRM_WEB_URL)}
       />
     </div>
   );

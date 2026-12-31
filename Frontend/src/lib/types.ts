@@ -264,6 +264,8 @@ export interface AdminUserItem {
   last_sign_in_at: string | null;
   created_at: string;
   listing_count: number;
+  /** Signs in with BF-HRM, which also decides the role */
+  is_hrm?: boolean;
 }
 
 export interface AdminPropertyItem {

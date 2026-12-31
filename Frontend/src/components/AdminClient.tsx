@@ -15,12 +15,12 @@ import type {
   SystemStatus,
   UserRole,
 } from '@/lib/types';
-import { roleLabel, USER_ROLES } from '@/lib/roles';
+import { isStaff, roleLabel, USER_ROLES } from '@/lib/roles';
 import { BoostOrdersAdmin } from './BoostOrdersAdmin';
 import { ReviewQueue } from './ReviewQueue';
 import { RoleApplicationsAdmin } from './RoleApplicationsAdmin';
 import { useApp } from './AppShell';
-import { apiProxy } from '@/lib/api-client';
+import { apiProxy, ClientApiError } from '@/lib/api-client';
 
 type TabKey = 'overview' | 'review' | 'applications' | 'properties' | 'reports' | 'chatReports' | 'users' | 'boosts' | 'bankRates' | 'settings';
 
@@ -43,9 +43,11 @@ const EMPTY_BANK_FORM = {
 export function AdminClient({
   initialOverview,
   initialStatus,
+  hrmConnected = false,
 }: {
   initialOverview: AdminOverview;
   initialStatus: SystemStatus;
+  hrmConnected?: boolean;
 }) {
   const { user, dict, toast, locale, boostPrice } = useApp();
   const [tab, setTab] = useState<TabKey>(initialOverview.pending_reviews > 0 ? 'review' : 'overview');
@@ -342,6 +344,19 @@ export function AdminClient({
     }
   };
 
+  const linkHrm = async (u: AdminUserItem) => {
+    try {
+      await apiProxy(`admin/users/${u.id}/link-hrm`, { method: 'POST' });
+      toast(dict.actionDone, 'success');
+      await loadTab('users');
+    } catch (err) {
+      const status = err instanceof ClientApiError ? err.status : 0;
+      if (status === 400) toast(dict.linkHrmLastAdmin, 'error');
+      else if (status === 404) toast(dict.linkHrmNobody, 'error');
+      else toast(dict.staffSignInDown, 'error');
+    }
+  };
+
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: 'overview', label: dict.adminOverview },
     { key: 'review', label: `${dict.adminReviewTab} (${overview.pending_reviews})` },
@@ -552,7 +567,7 @@ export function AdminClient({
                   <td style={{ padding: '0.6rem', fontWeight: 600 }}>{u.display_name}</td>
                   <td style={{ padding: '0.6rem' }}>{u.email}</td>
                   <td style={{ padding: '0.6rem' }}>
-                    {isAdmin && user?.id !== u.id ? (
+                    {isAdmin && user?.id !== u.id && !u.is_hrm ? (
                       <select
                         className="select"
                         style={{ width: 'auto' }}
@@ -565,8 +580,13 @@ export function AdminClient({
                         ))}
                       </select>
                     ) : (
-                      <span className="badge badge-type">{roleLabel(u.role, dict)}</span>
+                      <span className="badge badge-type">{roleLabel(u.role, dict)}{u.is_hrm ? ' · BF-HRM' : ''}</span>
                     )}
+                    {isAdmin && hrmConnected && !u.is_hrm && isStaff(u) ? (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void linkHrm(u)}>
+                        {dict.linkHrm}
+                      </button>
+                    ) : null}
                   </td>
                   <td style={{ padding: '0.6rem' }}>
                     <button

@@ -36,6 +36,9 @@ pub struct Config {
     /// BFhotel behind BF-API-GATEWAY. Without both values, hotel booking is off.
     pub bfhotel_api_url: Option<String>,
     pub bfhotel_api_key: Option<String>,
+    /// BF-HRM behind BF-API-GATEWAY, for staff who sign in with their BF-HRM account. Both or neither.
+    pub hrm_api_url: Option<String>,
+    pub hrm_service_key: Option<String>,
     pub smtp_host: Option<String>,
     pub smtp_port: u16,
     pub smtp_user: Option<String>,
@@ -175,6 +178,14 @@ impl Config {
             listing_review,
             bfhotel_api_url,
             bfhotel_api_key,
+            hrm_api_url: env::var("HRM_API_URL")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
+            hrm_service_key: env::var("HRM_SERVICE_KEY")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty()),
             smtp_host,
             smtp_port,
             smtp_user,
@@ -217,6 +228,9 @@ impl Config {
             return Err(
                 "Set both BFHOTEL_API_URL and BFHOTEL_API_KEY, or neither of them".to_string(),
             );
+        }
+        if self.hrm_api_url.is_some() != self.hrm_service_key.is_some() {
+            return Err("Set both HRM_API_URL and HRM_SERVICE_KEY, or neither of them".to_string());
         }
         if let Some(sale) = &self.boost_sale {
             if !is_valid_id(&sale.promptpay_id) {
@@ -285,6 +299,8 @@ impl Config {
             listing_review: false,
             bfhotel_api_url: None,
             bfhotel_api_key: None,
+            hrm_api_url: None,
+            hrm_service_key: None,
             smtp_host: None,
             smtp_port: 1025,
             smtp_user: None,

@@ -5,7 +5,7 @@ use crate::dto::admin::{
 };
 use crate::dto::alert::CreateSavedSearchRequest;
 use crate::dto::auth::{
-    AuthResponse, ChangePasswordRequest, DeleteAccountRequest, EmailVerificationResponse, ForgotPasswordRequest,
+    AuthResponse, ChangePasswordRequest, DeleteAccountRequest, EmailVerificationResponse, ForgotPasswordRequest, HrmLoginRequest,
     LoginRequest, LogoutRequest, RefreshRequest, RegisterRequest, ResetPasswordRequest,
     VerifyEmailRequest,
 };
@@ -98,6 +98,7 @@ impl Modify for SecurityAddon {
         handlers::auth::reset_password,
         handlers::auth::change_password,
         handlers::auth::delete_account,
+        handlers::auth::login_with_hrm,
         handlers::auth::request_email_verification,
         handlers::auth::verify_email,
         handlers::users::get_me,
@@ -172,6 +173,7 @@ impl Modify for SecurityAddon {
         handlers::admin::overview,
         handlers::admin::list_users,
         handlers::admin::update_user_role,
+        handlers::admin::link_hrm,
         handlers::admin::verify_agent,
         handlers::admin::list_properties,
         handlers::admin::verify_property,
@@ -236,6 +238,7 @@ impl Modify for SecurityAddon {
         ResetPasswordRequest,
         ChangePasswordRequest,
         DeleteAccountRequest,
+        HrmLoginRequest,
         VerifyEmailRequest,
         EmailVerificationResponse,
         AuthResponse,

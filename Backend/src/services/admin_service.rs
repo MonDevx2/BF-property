@@ -111,7 +111,7 @@ pub async fn list_users(
         r#"
         SELECT u.id, u.email, u.display_name, u.phone, u.role, u.is_verified_agent,
                u.email_verified_at, u.last_sign_in_at, u.created_at, u.suspended_until,
-               u.suspension_reason, u.license_no,
+               u.suspension_reason, u.license_no, u.hrm_employee_id IS NOT NULL AS is_hrm,
                COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = u.id), 0) AS listing_count
         FROM users u
         WHERE u.deleted_at IS NULL

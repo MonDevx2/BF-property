@@ -718,4 +718,12 @@ export const en: Dictionary = {
   adminBoostRejectPlaceholder: 'Tell the owner what is wrong, for example the amount',
   adminBoostPaid: 'Approved',
   close: 'Close',
+  staffSignIn: 'BF staff: sign in with BF-HRM',
+  staffSigningIn: 'Signing in with BF-HRM',
+  staffSignInExpired: 'The sign-in took too long. Please try again',
+  staffSignInTaken: 'An account with this email is already here. Ask an admin to press "Link to BF-HRM" on the users page',
+  staffSignInDown: 'BF-HRM cannot be reached. Please try again',
+  linkHrm: 'Link to BF-HRM',
+  linkHrmNobody: 'Nobody in BF-HRM has this email and access to BF-property',
+  linkHrmLastAdmin: 'Keep one admin with a password of their own, for when BF-HRM is down',
 };

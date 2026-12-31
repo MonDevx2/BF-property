@@ -80,11 +80,18 @@ pub async fn delete_account(
     user_id: Uuid,
     password: &str,
 ) -> AppResult<()> {
-    let (email, hash, photo, old_role): (String, String, Option<String>, String) =
-        sqlx::query_as("SELECT email, password_hash, photo_url, role FROM users WHERE id = $1")
-            .bind(user_id)
-            .fetch_one(pool)
-            .await?;
+    let (email, hash, photo, old_role, is_hrm): (String, String, Option<String>, String, bool) =
+        sqlx::query_as(
+            "SELECT email, password_hash, photo_url, role, hrm_employee_id IS NOT NULL FROM users WHERE id = $1",
+        )
+        .bind(user_id)
+        .fetch_one(pool)
+        .await?;
+    if is_hrm {
+        return Err(AppError::Forbidden(
+            "This is a staff account from BF-HRM. HR closes it there.".to_string(),
+        ));
+    }
     if !verify_password_async(password.to_string(), hash).await {
         return Err(AppError::BadRequest("Password is incorrect".to_string()));
     }

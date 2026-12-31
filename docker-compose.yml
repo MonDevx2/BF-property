@@ -58,6 +58,8 @@ services:
       LISTING_REVIEW: ${LISTING_REVIEW:-true}
       BFHOTEL_API_URL: ${BFHOTEL_API_URL:-}
       BFHOTEL_API_KEY: ${BFHOTEL_API_KEY:-}
+      HRM_API_URL: ${HRM_API_URL:-}
+      HRM_SERVICE_KEY: ${HRM_SERVICE_KEY:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_USER: ${SMTP_USER:-}
@@ -93,6 +95,7 @@ services:
       API_INTERNAL_URL: http://api:8080/api/v1
       SITE_URL: ${SITE_URL:-http://localhost:3000}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@bf-property.local}
+      HRM_WEB_URL: ${HRM_WEB_URL:-}
       WEB_PROXY_SECRET: ${WEB_PROXY_SECRET:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
     ports:

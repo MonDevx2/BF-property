@@ -718,4 +718,12 @@ export const zh: Dictionary = {
   adminBoostRejectPlaceholder: '告诉业主问题所在，例如金额不符',
   adminBoostPaid: '已批准',
   close: '关闭',
+  staffSignIn: 'BF 员工：使用 BF-HRM 账号登录',
+  staffSigningIn: '正在使用 BF-HRM 登录',
+  staffSignInExpired: '登录已超时，请重试',
+  staffSignInTaken: '该邮箱已有账号，请管理员在用户页面点击“关联 BF-HRM”',
+  staffSignInDown: '无法连接 BF-HRM，请重试',
+  linkHrm: '关联 BF-HRM',
+  linkHrmNobody: 'BF-HRM 中没有使用此邮箱且有 BF-property 权限的员工',
+  linkHrmLastAdmin: '请保留一个使用独立密码的管理员，以备 BF-HRM 无法使用',
 };

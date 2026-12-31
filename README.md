@@ -168,6 +168,7 @@ scripts/server.sh up                     # เปิดทั้งระบบ�
 | `LISTING_REVIEW` | `true` | ตรวจประกาศก่อนขึ้นเว็บ ตั้งเป็น `false` ถ้าต้องการให้ประกาศขึ้นทันที |
 | `API_PORT` / `WEB_PORT` / `POSTGRES_PORT` | `8080` / `3000` / `5432` | port ที่ Docker Compose เปิด เปลี่ยนได้ถ้าชนกับโปรเจกต์อื่น |
 | `BFHOTEL_API_URL` / `BFHOTEL_API_KEY` | *(ว่าง)* | เปิดการจองห้องพัก BFhotel ดู[วิธีเชื่อมกับ BFhotel](#เชื่อมกับ-bfhotel) |
+| `HRM_API_URL` / `HRM_SERVICE_KEY` / `HRM_WEB_URL` | *(ว่าง)* | ให้ทีมงานเข้าหลังบ้านด้วยบัญชี BF-HRM ดู[วิธีตั้งค่า](docs/DEPLOY.md#ให้ทีมงานเข้าหลังบ้านด้วยบัญชี-bf-hrm) |
 | `HOTEL_IMAGE_ORIGINS` | `https://images.unsplash.com` | เว็บที่เก็บรูปห้องของโรงแรม คั่นด้วยเว้นวรรค มีผลตอน build เว็บ |
 | `UPLOAD_DIR` | `./uploads` | โฟลเดอร์เก็บรูปที่อัปโหลด |
 | `SMTP_HOST` / `SMTP_PORT` | *(ว่าง)* / `1025` | เซิร์ฟเวอร์ส่งอีเมล (ใช้ Mailpit ตอนพัฒนา) |

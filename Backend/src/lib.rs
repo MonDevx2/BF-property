@@ -13,6 +13,7 @@ use crate::config::Config;
 use crate::middleware::rate_limit::{rate_limit_middleware, RateLimiter};
 use crate::openapi::ApiDoc;
 use crate::services::hotel_client::HotelClient;
+use crate::services::hrm_client::HrmClient;
 use crate::utils::mailer::Mailer;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{header, HeaderName, HeaderValue, Method};
@@ -92,6 +93,7 @@ pub fn build_router(state: AppState) -> Router {
     let auth_routes = Router::new()
         .route("/register", post(handlers::auth::register))
         .route("/login", post(handlers::auth::login))
+        .route("/hrm", post(handlers::auth::login_with_hrm))
         .route("/refresh", post(handlers::auth::refresh))
         .route("/logout", post(handlers::auth::logout))
         .route("/forgot-password", post(handlers::auth::forgot_password))
@@ -117,6 +119,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/overview", get(handlers::admin::overview))
         .route("/users", get(handlers::admin::list_users))
         .route("/users/{id}/role", patch(handlers::admin::update_user_role))
+        .route("/users/{id}/link-hrm", post(handlers::admin::link_hrm))
         .route(
             "/users/{id}/verify-agent",
             patch(handlers::admin::verify_agent),
@@ -450,6 +453,7 @@ pub fn build_router(state: AppState) -> Router {
             get(handlers::reference::transit_stations),
         )
         .layer(Extension(HotelClient::from_config(&state.config)))
+        .layer(Extension(HrmClient::from_config(&state.config)))
         .layer(from_fn_with_state(global_limiter, rate_limit_middleware));
 
     let upload_service = Router::new()

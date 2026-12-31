@@ -716,6 +716,14 @@ export const th = {
   adminBoostRejectPlaceholder: 'บอกเจ้าของว่าต้องแก้อะไร เช่น ยอดไม่ตรง',
   adminBoostPaid: 'อนุมัติแล้ว',
   close: 'ปิด',
+  staffSignIn: 'ทีมงาน BF: เข้าด้วยบัญชี BF-HRM',
+  staffSigningIn: 'กำลังเข้าสู่ระบบด้วยบัญชี BF-HRM',
+  staffSignInExpired: 'การเข้าสู่ระบบหมดเวลา กรุณาลองใหม่',
+  staffSignInTaken: 'มีบัญชีที่ใช้อีเมลนี้อยู่แล้ว ให้แอดมินกด "ผูกกับ BF-HRM" ในหน้าผู้ใช้งานก่อน',
+  staffSignInDown: 'ติดต่อ BF-HRM ไม่ได้ กรุณาลองใหม่',
+  linkHrm: 'ผูกกับ BF-HRM',
+  linkHrmNobody: 'ไม่พบคนที่ใช้อีเมลนี้และมีสิทธิ์ BF-property ใน BF-HRM',
+  linkHrmLastAdmin: 'ต้องเหลือแอดมินที่มีรหัสผ่านของตัวเองไว้ 1 บัญชี เผื่อ BF-HRM ใช้งานไม่ได้',
 };
 
 export type Dictionary = Record<keyof typeof th, string>;

@@ -13,7 +13,7 @@ function withNext(path: string, next: string): string {
 }
 
 /** `next` is the page that asked the visitor to sign in. */
-export function SignInForm({ next = '/' }: { next?: string }) {
+export function SignInForm({ next = '/', staff = false }: { next?: string; staff?: boolean }) {
   const router = useRouter();
   const { dict, setUser, toast } = useApp();
   const [email, setEmail] = useState('');
@@ -79,6 +79,11 @@ export function SignInForm({ next = '/' }: { next?: string }) {
       <div className="alert alert-info" style={{ fontSize: '0.8rem' }}>
         {dict.demoHint}
       </div>
+      {staff ? (
+        <a href="/api/auth/hrm" style={{ textAlign: 'center', fontSize: '0.86rem', color: 'var(--text-muted)' }}>
+          {dict.staffSignIn}
+        </a>
+      ) : null}
     </form>
   );
 }

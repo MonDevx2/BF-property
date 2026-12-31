@@ -488,6 +488,11 @@ Migration: `Backend/migrations/20260108000010_v2_9_push_and_mail.sql` เป็�
 - `utils/promptpay.rs` สร้างข้อความ QR สลิปเก็บในฐานข้อมูล เปิดดูได้เฉพาะแอดมิน และสลิปรูปเดียวกันใช้ซ้ำไม่ได้
 - `GET /system/status` มี `boost_price` เฉพาะตอนเปิดขาย
 
-### 7. ข้อควรรู้ตอนพัฒนาต่อ
+### 7. ทีมงานเข้าด้วยบัญชี BF-HRM
+- `GET /api/auth/hrm` ของเว็บพาไปที่ BF-HRM พร้อมค่า state ในคุกกี้ BF-HRM ส่งกลับมาที่ `/auth/hrm#ticket=...` แล้วเว็บแลกตั๋วผ่าน `POST /auth/hrm` ของ API รหัสผ่านจึงไม่ผ่านระบบนี้
+- `services/staff_service.rs` สร้างบัญชีครั้งแรก และทุก 30 วินาทีปรับบทบาทกับเซสชันให้ตรงกับ BF-HRM ถ้า BF-HRM ไม่ตอบ จะไม่เปลี่ยนอะไร
+- บัญชีที่มี `users.hrm_employee_id` ไม่มีรหัสผ่านที่นี่ ขอรีเซ็ตรหัสผ่านไม่ได้ และเปลี่ยนบทบาทที่นี่ไม่ได้
+
+### 8. ข้อควรรู้ตอนพัฒนาต่อ
 - งานที่ทำซ้ำตามเวลาอยู่ใน `services/jobs.rs`
-- เทสต์อยู่ที่ `Backend/tests/v2_9_alerts_and_mail.rs` ซึ่งมี SMTP จำลอง เบราว์เซอร์จำลองที่ถอดรหัสแจ้งเตือนได้ `v2_9_delete_account.rs` และ `v2_9_listings.rs`
+- เทสต์อยู่ที่ `Backend/tests/v2_9_alerts_and_mail.rs` ซึ่งมี SMTP จำลอง เบราว์เซอร์จำลองที่ถอดรหัสแจ้งเตือนได้ `v2_9_delete_account.rs`, `v2_9_listings.rs` และ `v2_9_staff_from_hrm.rs`
