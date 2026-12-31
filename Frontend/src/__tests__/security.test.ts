@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { clientIpHeaders } from '@/lib/client-ip';
+import { describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import {
   getSafeTourEmbedUrl,
@@ -123,5 +124,18 @@ describe('Security helpers', () => {
       headers: { host: 'localhost:3000', origin: 'https://evil.example' },
     });
     expect(verifyCsrfOrigin(safeGet)).toBe(true);
+  });
+
+  it('reports the visitor address only when the shared secret is set', () => {
+    const incoming = new Headers({ 'x-forwarded-for': '1.1.1.1, 203.0.113.7' });
+    vi.stubEnv('WEB_PROXY_SECRET', '');
+    expect(clientIpHeaders(incoming)).toEqual({});
+    vi.stubEnv('WEB_PROXY_SECRET', 's3cret');
+    expect(clientIpHeaders(incoming)).toEqual({
+      'x-bff-client-ip': '203.0.113.7',
+      'x-bff-secret': 's3cret',
+    });
+    expect(clientIpHeaders(new Headers())).toEqual({});
+    vi.unstubAllEnvs();
   });
 });

@@ -849,6 +849,40 @@ async fn v2_1_features_end_to_end() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(bbox_miss["meta"]["total"], 0);
 
+    // An admin verifies the listing: a price change keeps the badge, a changed fact removes it
+    sqlx::query("UPDATE properties SET is_verified = TRUE WHERE id = $1::uuid")
+        .bind(&prop_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut edit = json!({
+        "name": "Asoke Sky Loft Rent",
+        "property_type": 3,
+        "listing_intent": "rent",
+        "price": 34000,
+        "property_size": 50.0,
+        "bedrooms": 2,
+        "bathrooms": 1,
+        "province": "กรุงเทพมหานคร"
+    });
+    let prop_uri = format!("/api/v1/properties/{prop_id}");
+    let (st, kept) = send_json(
+        &app,
+        Method::PUT,
+        &prop_uri,
+        Some(&owner_token),
+        Some(edit.clone()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(kept["data"]["is_verified"], true);
+    edit["address"] = json!("somewhere else");
+    edit["price"] = json!(35000);
+    let (st, dropped) =
+        send_json(&app, Method::PUT, &prop_uri, Some(&owner_token), Some(edit)).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(dropped["data"]["is_verified"], false);
+
     // 6. Buyer favorites property, owner lowers price -> price_drop notification & last_price set
     let (st, _) = send_json(
         &app,

@@ -411,7 +411,8 @@ pub async fn forgot_password(
     )
     .await;
 
-    if matches!(config.app_env.as_str(), "development" | "test") {
+    // Only for local work without a mail server. With one, the token travels by email alone.
+    if matches!(config.app_env.as_str(), "development" | "test") && !mailer.is_configured() {
         Ok(Some(raw_token))
     } else {
         Ok(None)

@@ -105,7 +105,7 @@ docker compose down                    # หยุดระบบ
 | ตัวแปร | ค่าเริ่มต้น | คำอธิบาย |
 | :--- | :--- | :--- |
 | `DATABASE_URL` | `postgres://bfproperty:bfproperty@localhost:5432/bfproperty` | Connection string ของ PostgreSQL 17 |
-| `APP_ENV` | `development` | โหมดระบบ (`development` / `production` / `test`) |
+| `APP_ENV` | `production` (`.env.example` ตั้งเป็น `development`) | โหมดระบบ (`development` / `production` / `test`) |
 | `API_HOST` / `API_PORT` | `0.0.0.0` / `8080` | ที่อยู่ bind ของ Rust API |
 | `RUST_LOG` | `info,bf_property_api=debug` | ระดับ log ของ `tracing-subscriber` |
 | `JWT_SECRET` | *(ต้องเปลี่ยนใน production)* | คีย์เซ็น JWT Access Token (แนะนำ ≥ 32 ตัวอักษร) |
@@ -117,6 +117,8 @@ docker compose down                    # หยุดระบบ
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Base URL สาธารณะ |
 | `SEED_DEMO_DATA` | `true` (ใน dev) | สร้างบัญชีเดโมและประกาศตัวอย่าง 8 รายการ |
 | `RATE_LIMIT_PER_MINUTE` | `120` | จำกัดจำนวน request ต่อนาทีสำหรับ `/api/v1/auth/*` |
+| `TRUST_PROXY` | `false` | ใช้ที่อยู่ท้ายสุดใน `X-Forwarded-For` เมื่อ API อยู่หลัง reverse proxy โดยตรง |
+| `WEB_PROXY_SECRET` | *(ว่าง)* | รหัสที่ BFF ใช้ยืนยันตัวกับ API เพื่อส่งที่อยู่ของผู้ใช้เว็บมานับโควตา (production ≥ 32 ตัวอักษร) |
 | `SMTP_HOST` / `SMTP_PORT` | *(ว่าง)* / `1025` | SMTP server (เช่น `mailpit`) |
 | `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | *(ว่าง)* / *(ว่าง)* / `noreply@bf-property.local` | ค่าส่งอีเมลรีเซ็ตรหัสผ่าน |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | API origin ฝั่ง client ของ Next.js |

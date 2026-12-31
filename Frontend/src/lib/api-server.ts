@@ -1,4 +1,4 @@
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import type {
   AdminOverview,
   ApiResponse,
@@ -17,6 +17,7 @@ import type {
   ThemeMode,
   UserProfile,
 } from './types';
+import { clientIpHeaders } from './client-ip';
 import { DEFAULT_EXCHANGE_RATES } from './currency';
 import { buildSearchQuery } from './property-helpers';
 import { normalizeLocale } from './i18n';
@@ -49,14 +50,17 @@ async function serverFetch<T>(
   path: string,
   options: { auth?: boolean } = {}
 ): Promise<T | null> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const requestHeaders: Record<string, string> = {
+    Accept: 'application/json',
+    ...clientIpHeaders(await headers()),
+  };
   if (options.auth) {
     const token = await getAccessToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
+    if (token) requestHeaders.Authorization = `Bearer ${token}`;
   }
   try {
     const res = await fetch(`${API_INTERNAL_BASE}${path}`, {
-      headers,
+      headers: requestHeaders,
       cache: 'no-store',
     });
     if (!res.ok) return null;

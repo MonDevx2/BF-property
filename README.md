@@ -111,7 +111,7 @@ cp .env.example .env
 docker compose up -d postgres            # หรือ make db
 
 cd Backend && cargo run                  # หรือ make api  (รัน migration และใส่ข้อมูลตัวอย่างให้อัตโนมัติ)
-cd Frontend && npm install && npm run dev   # หรือ make web  (เปิดอีกเทอร์มินัล)
+cd Frontend && npm ci && npm run dev   # หรือ make web  (เปิดอีกเทอร์มินัล)
 ```
 
 | บริการ | URL |
@@ -142,8 +142,11 @@ cd Frontend && npm install && npm run dev   # หรือ make web  (เปิ�
 | `JWT_ACCESS_EXPIRES_SECS` | `3600` | อายุ access token (วินาที) |
 | `JWT_REFRESH_EXPIRES_DAYS` | `30` | อายุ refresh token (วัน) |
 | `CORS_ORIGINS` | `http://localhost:3000,...` | Origin ที่อนุญาต |
+| `APP_ENV` | `production` (`.env.example` ตั้งเป็น `development`) | ถ้าไม่ตั้ง API จะเปิดในโหมด production ซึ่งบังคับ `JWT_SECRET` และห้ามข้อมูลตัวอย่าง |
 | `SEED_DEMO_DATA` | `true` | ใส่ผู้ใช้ ประกาศ และแชทตัวอย่าง |
 | `RATE_LIMIT_PER_MINUTE` | `120` | จำกัดจำนวนคำขอที่ `/api/v1/auth/*` |
+| `WEB_PROXY_SECRET` | *(ว่าง)* | ตั้งค่าเดียวกันทั้ง API และเว็บ เพื่อแยกโควตาคำขอตามผู้ใช้เว็บแต่ละคน ใช้เมื่อเว็บอยู่หลัง reverse proxy ที่เติม `X-Forwarded-For` |
+| `API_BIND` / `WEB_BIND` | `127.0.0.1` | ที่อยู่ที่ Docker Compose เปิดให้เข้า ตั้งเป็น `0.0.0.0` ถ้าต้องการเปิดจากเครื่องอื่น |
 | `UPLOAD_DIR` | `./uploads` | โฟลเดอร์เก็บรูปที่อัปโหลด |
 | `SMTP_HOST` / `SMTP_PORT` | *(ว่าง)* / `1025` | เซิร์ฟเวอร์ส่งอีเมล (ใช้ Mailpit ตอนพัฒนา) |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | ที่อยู่ API ฝั่งเบราว์เซอร์ |

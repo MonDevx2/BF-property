@@ -19,6 +19,7 @@ pub struct Config {
     pub auth_rate_limit_per_minute: u64,
     pub write_rate_limit_per_minute: u64,
     pub trust_proxy: bool,
+    pub web_proxy_secret: Option<String>,
     pub enable_swagger: bool,
     pub smtp_host: Option<String>,
     pub smtp_port: u16,
@@ -29,7 +30,8 @@ pub struct Config {
 
 impl Config {
     pub fn from_env() -> Self {
-        let app_env = env::var("APP_ENV").unwrap_or_else(|_| "development".to_string());
+        // Without a setting, start in the strict mode. .env.example sets "development" for local work.
+        let app_env = env::var("APP_ENV").unwrap_or_else(|_| "production".to_string());
         let is_prod = app_env.eq_ignore_ascii_case("production");
         let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| {
             "postgres://bfproperty:bfproperty@localhost:5432/bfproperty".to_string()
@@ -83,6 +85,10 @@ impl Config {
         let trust_proxy = env::var("TRUST_PROXY")
             .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(false);
+        let web_proxy_secret = env::var("WEB_PROXY_SECRET")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         let enable_swagger = env::var("ENABLE_SWAGGER")
             .map(|v| matches!(v.to_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(!is_prod);
@@ -122,6 +128,7 @@ impl Config {
             auth_rate_limit_per_minute,
             write_rate_limit_per_minute,
             trust_proxy,
+            web_proxy_secret,
             enable_swagger,
             smtp_host,
             smtp_port,
@@ -149,6 +156,11 @@ impl Config {
                 return Err(
                     "Production CORS_ORIGINS must be explicitly configured without wildcards"
                         .to_string(),
+                );
+            }
+            if self.web_proxy_secret.as_ref().is_some_and(|s| s.len() < 32) {
+                return Err(
+                    "Production WEB_PROXY_SECRET must be at least 32 characters".to_string()
                 );
             }
             if self.seed_demo_data {
@@ -179,6 +191,7 @@ impl Config {
             auth_rate_limit_per_minute: 1000,
             write_rate_limit_per_minute: 1000,
             trust_proxy: false,
+            web_proxy_secret: None,
             enable_swagger: true,
             smtp_host: None,
             smtp_port: 1025,
@@ -214,6 +227,13 @@ mod tests {
         assert!(c.validate_security().is_err());
 
         c.jwt_secret = "dev-only-insecure-secret-change-before-production-32chars".into();
+        assert!(c.validate_security().is_err());
+    }
+
+    #[test]
+    fn rejects_short_web_proxy_secret() {
+        let mut c = prod_config();
+        c.web_proxy_secret = Some("short".into());
         assert!(c.validate_security().is_err());
     }
 

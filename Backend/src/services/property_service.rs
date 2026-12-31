@@ -786,7 +786,20 @@ pub async fn update_property(
             address = $21, landmark = $22, sub_district = $23, district = $24,
             province = $25, zip_code = $26, furniture = $27, central_services = $28,
             nearby_places = $29, first_image = $30, outside_images = $31,
-            inside_images = $32, virtual_tour_url = $33, video_tour_url = $34, contact_email = $35
+            inside_images = $32, virtual_tour_url = $33, video_tour_url = $34, contact_email = $35,
+            -- The badge covers what an admin checked. Columns on the right hold the old values,
+            -- so any change to those facts sends the listing back for review. Price may move freely.
+            is_verified = is_verified
+                AND name = $1 AND property_type = $4 AND listing_intent = $5
+                AND project_name IS NOT DISTINCT FROM $2 AND building IS NOT DISTINCT FROM $3
+                AND property_size = $11 AND bedrooms = $13 AND bathrooms = $14
+                AND detail = $18 AND latitude = $19 AND longitude = $20
+                AND address = $21 AND sub_district = $23 AND district = $24 AND province = $25
+                AND first_image IS NOT DISTINCT FROM $30
+                AND outside_images = $31 AND inside_images = $32
+                AND virtual_tour_url IS NOT DISTINCT FROM $33
+                AND video_tour_url IS NOT DISTINCT FROM $34
+                AND contact_email = $35
         WHERE id = $36
         "#,
     )
