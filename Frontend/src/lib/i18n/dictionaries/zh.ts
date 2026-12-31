@@ -542,6 +542,8 @@ export const zh: Dictionary = {
   agencyClosedLeads: '已成交',
   agencyCustomers: '团队客户',
   agencyNoCustomers: '暂无客户',
+  agencyLeadListing: '意向房源',
+  agencyLeadStage: '状态',
   agencyAssignedTo: '负责人',
   agencyMoved: '客户已转移',
   agencyMemberOf: '您所在的团队',

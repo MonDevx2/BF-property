@@ -226,7 +226,7 @@ export function AgencyClient({
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
             <thead>
               <tr style={headRow}>
-                {[dict.crmContactName, dict.crmContactPhone, dict.navProperties, dict.crmBudget, dict.allStatuses, dict.agencyAssignedTo].map((h) => (
+                {[dict.crmContactName, dict.crmContactPhone, dict.agencyLeadListing, dict.crmBudget, dict.agencyLeadStage, dict.agencyAssignedTo].map((h) => (
                   <th key={h} style={cell}>{h}</th>
                 ))}
               </tr>

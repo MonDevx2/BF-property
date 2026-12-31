@@ -132,7 +132,7 @@ Migration: `Backend/migrations/20260101000001_initial_schema.sql` (ใช้ `pg
 
 | ตาราง | Primary Key / Relations | คอลัมน์สำคัญ & Constraints |
 | :--- | :--- | :--- |
-| **`users`** | `id UUID` | `email UNIQUE`, `password_hash` (Argon2id), `display_name`, `photo_url`, `phone`, `gender CHECK (1..3)`, `birthday`, `role CHECK ('user','admin')`, `last_sign_in_at`, timestamps |
+| **`users`** | `id UUID` | `email UNIQUE`, `password_hash` (Argon2id), `display_name`, `photo_url`, `phone`, `gender CHECK (1..3)`, `birthday`, `role CHECK ('user','agent','agency_owner','moderator','admin')`, `last_sign_in_at`, timestamps |
 | **`refresh_tokens`** | `id UUID` → `users(id) CASCADE` | `token_hash UNIQUE` (SHA-256), `expires_at`, `revoked_at`; index `user_id` |
 | **`password_reset_tokens`** | `id UUID` → `users(id) CASCADE` | `token_hash UNIQUE`, `expires_at`, `used_at`; index `user_id` |
 | **`properties`** | `id UUID` → `users(id) CASCADE` | `slug UNIQUE`, `name`, `project_name`, `building`, `property_type (1..3)`, `status (1..4)`, `price BIGINT >= 0`, `property_size > 0`, `family_size (1..3)`, `bedrooms/bathrooms/floors/parking_spaces`, `year_built (1900..2100)`, `detail`, `latitude/longitude`, `address/landmark/sub_district/district/province/zip_code`, `furniture/central_services/nearby_places/outside_images/inside_images JSONB`, `first_image`, `contact_email`, `view_count` |
@@ -247,7 +247,7 @@ npm run build
 - ปรับขนาดภาพต้นฉบับอัตโนมัติไม่เกิน `1600px` (Lanczos3), แปลง JPEG/WebP เป็น JPEG quality 85 (คง PNG เมื่อต้นฉบับเป็น PNG) และสร้างภาพย่อจริง **`*_thumb.<ext>`** ขนาดไม่เกิน `480px` พร้อมลบทั้งไฟล์หลักและ thumbnail เมื่อลบประกาศ
 
 ### 11.3 RBAC, Alerts, SEO & Standalone Web Runner
-- **Admin RBAC**: `AdminUser` extractor ใน `Backend/src/middleware/auth.rs` ตรวจ `role == "admin"` (คืน `403 FORBIDDEN` สำหรับผู้ใช้ทั่วไป)
+- **Admin RBAC**: `AdminUser` extractor ใน `Backend/src/middleware/auth.rs` ตรวจ `role == "admin"` (คืน `403 FORBIDDEN` สำหรับผู้ใช้ทั่วไป) ส่วน `StaffUser` ยอมรับทั้ง `moderator` และ `admin` (ดูหัวข้อ v2.7)
 - **Automated Alerts**: Price-drop detection (`PUT /properties/{id}`) และ Saved Search matching (`POST /properties`) สร้าง notification ใน DB และส่งอีเมลผ่าน `Mailer` (`lettre`)
 - **SEO**: `Frontend/src/app/properties/[slug]/page.tsx` เพิ่ม dynamic `generateMetadata` (OpenGraph + Twitter Card `summary_large_image`) และ `schema.org` `RealEstateListing` JSON-LD พร้อม `sitemap.ts` และ `robots.ts`
 - **Next.js Standalone Runner**: `Frontend/scripts/start-standalone.mjs` sync โฟลเดอร์ `public/` และ `.next/static/` เข้า `.next/standalone/` ก่อนรัน `node .next/standalone/server.js` เพื่อให้ `npm run start` ทำงานได้ไร้ warning กับ `output: 'standalone'`
@@ -387,3 +387,39 @@ npm run build
 ### 5. Decluttered Navigation Shell (`AppShell.tsx` / `AppShell.module.css`)
 - **Desktop (`> 1024px`)**: 4 primary links (`Home`, `Properties`, `Agents`, `Financial`), single `+ Add Listing` CTA pill, unified Preferences popover (`data-testid="prefs-menu-btn"`, grouping Language `TH/EN/ZH`, Currency `THB/USD/CNY` + live FX refresh, and Light/Dark theme), Chat/Notification badges, and Account dropdown menu (`data-testid="account-menu-btn"` consolidating `CRM`, `My Listings`, `Inquiries`, `Favorites`, `Saved Searches`, `Compare`, `Profile`, `Admin`, `Sign Out`). Supports click-outside, `Escape`, and route-change dismissal.
 - **Mobile (`≤ 1024px` / `≤ 768px`)**: Compact 2-control top bar (`🌐 TH · ฿` + `☰` with unread dot), frosted Glass Drawer sheet with user card & 2-column icon tiles (`TH/EN/ZH` concise labels with zero truncation), sticky 5-tab Bottom Bar with elevated center `+` button, scroll-aware back-to-top button (`scrollY > 260`), and `@media print` hiding for clean A4 brochure output.
+
+---
+
+## v2.7 การตรวจประกาศและบัญชี 5 แบบ
+
+Migration: `Backend/migrations/20260106000008_v2_7_listing_review_and_roles.sql`
+
+### 1. สิทธิ์ของแต่ละบัญชี
+
+| สิ่งที่ทำได้ | สมาชิก `user` | นายหน้า `agent` | เจ้าของบริษัท `agency_owner` | ผู้ตรวจสอบ `moderator` | แอดมิน `admin` |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| ประกาศที่เปิดอยู่พร้อมกัน (ไม่นับที่ขายแล้ว) | 5 | 100 | 100 | 5 | ไม่จำกัด |
+| เพิ่มลูกค้าใน CRM และดันประกาศ | – | ✓ | ✓ | – | ✓ |
+| ชวนคนเข้าทีม ดูสถิติทีม ย้ายลูกค้า | – | – | ✓ | – | – |
+| ตรวจประกาศและรายงาน | – | – | – | ✓ (ยกเว้นประกาศตัวเอง) | ✓ |
+| ระงับบัญชี | – | – | – | ไม่เกิน 30 วัน และระงับทีมงานไม่ได้ | ✓ |
+| เปลี่ยนบทบาท ตัดสินคำขอ ตั้งค่าระบบ ลบประกาศ ดู Audit Log | – | – | – | – | ✓ |
+
+นายหน้าที่ยืนยันตัวตนแล้วก่อนอัปเกรดจะได้บทบาท `agent` ให้อัตโนมัติ
+
+### 2. ลำดับการตรวจประกาศ
+- `properties.review_status` มี `pending`, `approved`, `rejected` และคอลัมน์ `is_public` (generated) ใช้กรองทุกหน้าที่คนทั่วไปเห็น
+- ประกาศใหม่ทุกรายการเข้าคิวตรวจ ยกเว้นของแอดมินเอง ประกาศที่เผยแพร่อยู่ก่อนอัปเกรดยังอยู่บนเว็บตามเดิม ส่วนประกาศที่ตั้งเป็นส่วนตัวอยู่จะต้องผ่านการตรวจก่อนเผยแพร่
+- สมาชิกที่แก้ข้อมูลสำคัญหรือปรับราคาเกิน 30% ต้องรอตรวจใหม่ ส่วนนายหน้าแก้ได้โดยประกาศไม่หลุดจากเว็บ ประกาศที่ถูกนำออกต้องตรวจใหม่เสมอ
+- `PATCH /admin/properties/{id}/review` ต้องส่ง `submitted_at` ของฉบับที่อ่าน ถ้าเจ้าของแก้ระหว่างนั้นจะได้ `409` และการส่งกลับต้องมีข้อความบอกสิ่งที่ต้องแก้
+- การแจ้งเตือนตามการค้นหาที่บันทึกไว้จะส่งครั้งเดียวตอนประกาศขึ้นเว็บครั้งแรก
+- ปิดการตรวจได้ด้วย `LISTING_REVIEW=false`
+
+### 3. ตารางใหม่
+- `role_applications`: คำขอเป็นนายหน้าหรือเจ้าของบริษัท แอดมินเป็นคนตัดสิน เลขใบอนุญาตที่ตรวจแล้วจะแก้เองไม่ได้
+- `agencies`, `agency_members`: นายหน้าต้องกดรับคำชวนก่อน เจ้าของบริษัทจึงเห็นลูกค้าใน CRM และย้ายลูกค้าได้เฉพาะภายในทีม
+- `users.suspended_until`, `users.suspension_reason`: ระหว่างถูกระงับจะเข้าสู่ระบบและแชทไม่ได้ และประกาศต้องผ่านการตรวจใหม่
+
+### 4. ข้อควรรู้ตอนพัฒนาต่อ
+- endpoint กลุ่มใหม่ต้องเพิ่ม prefix ใน `ALLOWED_PROXY_PREFIXES` ที่ `Frontend/src/lib/bff-helpers.ts` ไม่อย่างนั้นเว็บจะตอบ `Invalid API proxy path`
+- เทสต์อยู่ที่ `Backend/tests/v2_7_review_and_roles.rs` และ `Frontend/src/__tests__/review-and-roles.test.tsx`

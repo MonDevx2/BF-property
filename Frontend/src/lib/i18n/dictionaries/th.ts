@@ -540,6 +540,8 @@ export const th = {
   agencyClosedLeads: 'ปิดการขายแล้ว',
   agencyCustomers: 'ลูกค้าของทีม',
   agencyNoCustomers: 'ทีมยังไม่มีลูกค้าในระบบ',
+  agencyLeadListing: 'ประกาศที่สนใจ',
+  agencyLeadStage: 'สถานะ',
   agencyAssignedTo: 'ผู้ดูแล',
   agencyMoved: 'ย้ายลูกค้าแล้ว',
   agencyMemberOf: 'คุณอยู่ในทีม',

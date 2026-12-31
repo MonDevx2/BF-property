@@ -542,6 +542,8 @@ export const en: Dictionary = {
   agencyClosedLeads: 'Closed deals',
   agencyCustomers: 'Team customers',
   agencyNoCustomers: 'No customers yet',
+  agencyLeadListing: 'Listing',
+  agencyLeadStage: 'Stage',
   agencyAssignedTo: 'Looked after by',
   agencyMoved: 'Customer moved',
   agencyMemberOf: 'You are on the team of',
