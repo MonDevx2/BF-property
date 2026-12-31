@@ -59,7 +59,7 @@ pub struct HotelOffer {
     pub deposit_amount: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct HotelPayment {
     pub amount: f64,
     /// PENDING while the hotel checks the slip, then COMPLETED or FAILED.
@@ -67,14 +67,14 @@ pub struct HotelPayment {
     pub sent_at: Option<DateTime<Utc>>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct HotelRefund {
     pub amount: f64,
     /// PENDING, COMPLETED or REJECTED.
     pub status: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct HotelReservation {
     pub confirmation_code: String,
     pub partner_reference: String,

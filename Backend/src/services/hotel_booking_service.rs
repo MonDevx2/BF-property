@@ -255,7 +255,7 @@ async fn save(
     let known = row.reservation.map(|j| j.0);
     if known
         .as_ref()
-        .is_some_and(|k| k.updated_at >= fresh.updated_at)
+        .is_some_and(|k| k.updated_at > fresh.updated_at || k == fresh)
     {
         return Ok(None);
     }

@@ -20,7 +20,7 @@ export default async function HotelBookPage({ searchParams }: { searchParams: Pr
     fetchHotelInfo(),
     fetchHotelOffers(stay),
   ]);
-  if (!status.hotels_enabled) notFound();
+  if (!info && !status.hotels_enabled) notFound();
   if (!user) {
     const back = `/hotels/book?room=${encodeURIComponent(query.room ?? '')}&${stayQuery(stay)}`;
     redirect(`/auth/signin?next=${encodeURIComponent(back)}`);

@@ -19,7 +19,19 @@ function RoomPhoto({ src, alt }: { src: string | null; alt: string }) {
       </div>
     );
   }
-  return <img src={src} alt={alt} className={styles.photo} loading="lazy" onError={() => setBroken(true)} />;
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={styles.photo}
+      loading="lazy"
+      // The photo can fail before this code runs, and then onError never comes
+      ref={(img) => {
+        if (img?.complete && img.naturalWidth === 0) setBroken(true);
+      }}
+      onError={() => setBroken(true)}
+    />
+  );
 }
 
 function Room({ room, children }: { room: HotelRoomType; children: React.ReactNode }) {

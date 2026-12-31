@@ -19,7 +19,7 @@ export default async function HotelsPage({ searchParams }: { searchParams: Promi
     fetchHotelInfo(),
     stay ? fetchHotelOffers(stay) : null,
   ]);
-  if (!status.hotels_enabled) notFound();
+  if (!info && !status.hotels_enabled) notFound();
   const dict = getDictionary(locale);
 
   if (!info || (stay && !offers)) {

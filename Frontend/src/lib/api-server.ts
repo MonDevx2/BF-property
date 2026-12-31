@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import type {
   AdminOverview,
@@ -74,7 +75,8 @@ async function serverFetch<T>(
   }
 }
 
-export async function fetchSystemStatus(): Promise<SystemStatus> {
+// The layout and the page both need these two: one visit asks the API once
+export const fetchSystemStatus = cache(async (): Promise<SystemStatus> => {
   const res = await serverFetch<ApiResponse<SystemStatus>>('/system/status');
   return (
     res?.data ?? {
@@ -83,14 +85,14 @@ export async function fetchSystemStatus(): Promise<SystemStatus> {
       hotels_enabled: false,
     }
   );
-}
+});
 
-export async function fetchCurrentUser(): Promise<UserProfile | null> {
+export const fetchCurrentUser = cache(async (): Promise<UserProfile | null> => {
   const token = await getAccessToken();
   if (!token) return null;
   const res = await serverFetch<ApiResponse<UserProfile>>('/users/me', { auth: true });
   return res?.data ?? null;
-}
+});
 
 export async function fetchRecommended(limit = 6): Promise<Property[]> {
   const res = await serverFetch<ApiResponse<Property[]>>(

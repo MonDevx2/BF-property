@@ -89,7 +89,7 @@ function Money({ r }: { r: HotelReservation }) {
       <h2 className={styles.panelTitle}>{dict.hotelMoneyTitle}</h2>
       <dl className={styles.lines}>
         {line(`${dict.hotelMoneyTotal} (${fill(dict.hotelNights, { n: r.nights })})`, r.total_amount)}
-        {line(dict.hotelMoneyPaid, r.paid_amount)}
+        {line(dict.hotelMoneyPaid, r.paid_amount + r.refunded_amount)}
         {r.refunded_amount > 0 ? line(dict.hotelMoneyRefunded, r.refunded_amount) : null}
         {closed ? null : line(dict.hotelMoneyDue, r.balance_due, true)}
       </dl>

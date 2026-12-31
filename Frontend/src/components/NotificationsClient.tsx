@@ -7,6 +7,7 @@ import type { AppNotification, NotificationsResponse } from '@/lib/types';
 import type { Dictionary } from '@/lib/i18n/dictionaries/th';
 import { useApp } from './AppShell';
 import { apiProxy } from '@/lib/api-client';
+import { formatMoment } from '@/lib/hotel';
 import { sanitizeInternalLink } from '@/lib/property-helpers';
 
 function kindIcon(kind: string) {
@@ -48,7 +49,7 @@ function kindTitle(kind: string, dict: Dictionary): string | undefined {
 }
 
 export function NotificationsClient({ initial }: { initial: NotificationsResponse }) {
-  const { dict, refreshNotificationsCount, toast } = useApp();
+  const { dict, locale, refreshNotificationsCount, toast } = useApp();
   const [items, setItems] = useState<AppNotification[]>(initial.items);
 
   const markRead = async (id: string) => {
@@ -101,7 +102,7 @@ export function NotificationsClient({ initial }: { initial: NotificationsRespons
               <div style={{ fontWeight: 700 }}>{kindTitle(n.kind, dict) ?? n.title}</div>
               <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: 2 }}>{n.body}</div>
               <div style={{ fontSize: '0.78rem', color: 'var(--text-subtle)', marginTop: 4 }}>
-                {new Date(n.created_at).toLocaleString()}
+                {formatMoment(n.created_at, locale)}
               </div>
             </div>
             <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>

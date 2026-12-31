@@ -140,8 +140,12 @@ async fn start_hotel(shared: Shared) -> String {
             ok(json!({ "confirmationCode": code, "promptPayId": "0812345678", "merchantName": "BFhotel", "amount": 963.15, "payload": "000201" }))
         }))
         .route("/reservations/{code}/slips", post(|State(s): State<Shared>, Path(code): Path<String>, Json(r): Json<Value>| async move {
-            s.lock().unwrap().slips.push(r.clone());
-            ok(change(&s, &code, json!({ "payments": [{ "amount": r["amount"], "status": "PENDING", "sentAt": now() }] })))
+            // The slip must show here even when the hotel does not count it as a change of the booking
+            let mut s = s.lock().unwrap();
+            s.slips.push(r.clone());
+            let b = s.bookings.iter_mut().find(|b| b["confirmationCode"] == code).unwrap();
+            b["payments"] = json!([{ "amount": r["amount"], "status": "PENDING", "sentAt": now() }]);
+            ok(b.clone())
         }))
         .route("/reservations/{code}/cancellation-quote", get(|| async {
             ok(json!({ "cancellable": true, "paid": 963.15, "fee": 0, "refund": 963.15, "pendingSlips": 0 }))
