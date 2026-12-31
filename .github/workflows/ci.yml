@@ -1,12 +1,38 @@
 name: CI
 
+# Every push and pull request is tested and packaged. A push to master that passes
+# also publishes a GitHub Release with the next version.
+
 on:
   push:
     branches: [master, main]
   pull_request:
     branches: [master, main]
 
+permissions:
+  contents: read
+
+# One run at a time per branch, so two quick merges cannot claim the same version.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  version:
+    name: Next version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+      version: ${{ steps.next.outputs.version }}
+      previous: ${{ steps.next.outputs.previous }}
+      skip: ${{ steps.next.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: next
+        run: scripts/next-version.sh 2.5.0
+
   backend:
     name: Rust API (Clippy & Tests)
     runs-on: ubuntu-latest
@@ -63,3 +89,83 @@ jobs:
         run: npm test
       - name: Production Build
         run: npm run build
+
+  package-api:
+    name: Package API (Linux x64)
+    needs: version
+    # Built on 22.04 so the binary also runs on systems with an older glibc.
+    runs-on: ubuntu-22.04
+    env:
+      NAME: bf-property-api-${{ needs.version.outputs.tag }}-linux-x64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: Backend
+      - run: cargo build --release
+        working-directory: Backend
+      - name: Package
+        run: |
+          mkdir -p "$NAME"
+          cp -r Backend/target/release/bf-property-api Backend/migrations Backend/seed_assets .env.example LICENSE "$NAME"
+          tar -czf "$NAME.tar.gz" "$NAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: api
+          path: bf-property-api-*.tar.gz
+          if-no-files-found: error
+
+  package-web:
+    name: Package Web
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      NAME: bf-property-web-${{ needs.version.outputs.tag }}
+      # Baked into the build. Set the API_URL repository variable for a real server.
+      NEXT_PUBLIC_API_URL: ${{ vars.API_URL || 'http://localhost:8080' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund && npm run build
+        working-directory: Frontend
+      - name: Package
+        run: |
+          cp -r Frontend/.next/standalone "$NAME"
+          cp -r Frontend/public "$NAME/public"
+          cp -r Frontend/.next/static "$NAME/.next/static"
+          tar -czf "$NAME.tar.gz" "$NAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: bf-property-web-*.tar.gz
+          if-no-files-found: error
+
+  # Pull requests stop before this job: they only prove that the packages build.
+  release:
+    name: GitHub Release
+    needs: [version, backend, frontend, package-api, package-web]
+    if: github.event_name == 'push' && needs.version.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          PREVIOUS: ${{ needs.version.outputs.previous }}
+        run: |
+          args=(--title "$TAG" --target "$GITHUB_SHA" --generate-notes)
+          if [[ -n "$PREVIOUS" ]]; then args+=(--notes-start-tag "$PREVIOUS"); fi
+          gh release create "$TAG" "${args[@]}" \
+            dist/* \
+            docs/BF-property-README-TH.pdf \
+            docs/BF-property-Web-User-Manual-TH.pdf

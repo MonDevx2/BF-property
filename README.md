@@ -182,6 +182,20 @@ npm audit --audit-level=moderate && npm run typecheck && npm test && npm run bui
 
 ผลล่าสุด (v2.5): `cargo test` ผ่าน 45/45, Clippy ไม่มี warning, Vitest ผ่าน 42/42, `npm audit` ไม่พบช่องโหว่ และ Next.js build ได้ 37 routes
 
+## Release อัตโนมัติ
+
+ทุกครั้งที่ merge เข้า `master` GitHub Actions จะรันเทสต์ build แล้วออก Release ใหม่ให้เอง โดยเริ่มที่ v2.5.0 ถ้ามีขั้นตอนไหนไม่ผ่านจะไม่ออก Release ส่วน Pull Request จะรันแค่เทสต์กับ build
+
+| ข้อความ commit | เลขเวอร์ชันที่เพิ่ม |
+| :--- | :--- |
+| `feat!:` หรือมี `BREAKING CHANGE:` | major เช่น v1.2.3 เป็น v2.0.0 |
+| `feat:` | minor เช่น v1.2.3 เป็น v1.3.0 |
+| อื่น ๆ | patch เช่น v1.2.3 เป็น v1.2.4 |
+
+ไฟล์ใน Release: API สำหรับ Linux x64, เว็บแบบ standalone (รันด้วย `node server.js`) และเอกสาร PDF
+
+ถ้ามีเซิร์ฟเวอร์จริง ให้ตั้ง repository variable ชื่อ `API_URL` เว็บใน Release จะใช้ค่านี้แทน `http://localhost:8080` และต้องเพิ่มที่อยู่เดียวกันใน Content-Security-Policy ที่ `Frontend/next.config.ts` ด้วย
+
 ## เอกสารประกอบ
 
 | เอกสาร | Markdown | PDF |
