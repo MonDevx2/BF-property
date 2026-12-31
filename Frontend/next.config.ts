@@ -54,17 +54,6 @@ const nextConfig: NextConfig = {
       { source: '/property-detail/:name', destination: '/properties/:name', permanent: true },
     ];
   },
-  async rewrites() {
-    const apiInternal = (process.env.API_INTERNAL_URL || 'http://localhost:8080/api/v1')
-      .replace(/\/api\/v1\/?$/, '')
-      .replace(/\/$/, '');
-    return [
-      {
-        source: '/uploads/:path*',
-        destination: `${apiInternal}/uploads/:path*`,
-      },
-    ];
-  },
 };
 
 export default nextConfig;

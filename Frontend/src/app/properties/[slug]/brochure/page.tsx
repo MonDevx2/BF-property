@@ -12,6 +12,7 @@ import {
   resolveImageUrl,
 } from '@/lib/property-helpers';
 import { encodeQrMatrix, buildQrSvgPath } from '@/lib/qr-svg';
+import { getSiteUrl } from '@/lib/site-url';
 import { BrochurePrintBar } from '@/components/BrochurePrintBar';
 
 export const dynamic = 'force-dynamic';
@@ -35,8 +36,7 @@ export default async function PropertyBrochurePage({
   const unit = getSizeUnit(property.property_type, prefs.locale);
   const rentSuffix = intent === 'rent' ? getRentSuffix(prefs.locale) : '';
 
-  const siteOrigin = (process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '');
-  const shareUrl = `${siteOrigin}/properties/${encodeURIComponent(property.slug)}`;
+  const shareUrl = `${getSiteUrl()}/properties/${encodeURIComponent(property.slug)}`;
   const qr = buildQrSvgPath(encodeQrMatrix(shareUrl), 2);
 
   const heroImg = resolveImageUrl(

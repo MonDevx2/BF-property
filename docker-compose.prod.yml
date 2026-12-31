@@ -1,0 +1,113 @@
+# Settings for a real server, on top of docker-compose.yml. Start both with scripts/server.sh up.
+# Values come from .env.production. A missing secret stops Docker Compose with a message.
+services:
+  postgres:
+    # Reached by the other containers only
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+
+  # Catches mail on a developer's computer. A real server sends through SMTP_HOST.
+  mailpit:
+    profiles: [mailpit]
+
+  api:
+    ports: !reset []
+    environment:
+      APP_ENV: production
+      SEED_DEMO_DATA: "false"
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.production}
+      WEB_PROXY_SECRET: ${WEB_PROXY_SECRET:?set WEB_PROXY_SECRET in .env.production}
+      # Caddy is directly in front, so its X-Forwarded-For can be believed
+      TRUST_PROXY: "true"
+      CORS_ORIGINS: https://${DOMAIN:?set DOMAIN in .env.production}
+      PUBLIC_BASE_URL: https://${DOMAIN}
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env.production}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:?set SMTP_FROM in .env.production}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  web:
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: https://${DOMAIN}
+    ports: !reset []
+    depends_on: !override
+      api:
+        condition: service_healthy
+    environment:
+      NEXT_PUBLIC_API_URL: https://${DOMAIN}
+      SITE_URL: https://${DOMAIN}
+      WEB_PROXY_SECRET: ${WEB_PROXY_SECRET}
+      COOKIE_SECURE: "true"
+
+  # HTTPS in front of everything. Caddy gets and renews the certificate by itself.
+  caddy:
+    image: caddy:2-alpine
+    container_name: bf-property-caddy
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on: [api, web]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  # Copies the database and the photos every night into BACKUP_DIR
+  backup:
+    image: postgres:17-alpine
+    container_name: bf-property-backup
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-bfproperty}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-bfproperty}
+      TZ: ${TZ:-Asia/Bangkok}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    entrypoint: ["/bin/sh", "/scripts/backup.sh", "every-night"]
+    volumes:
+      - ./deploy/backup.sh:/scripts/backup.sh:ro
+      - api_uploads:/uploads:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+
+  # Sends the backups to another place once an hour, so losing this server does not lose them.
+  # Off until BACKUP_REMOTE is set and deploy/rclone.conf exists.
+  backup-offsite:
+    image: rclone/rclone:1
+    container_name: bf-property-backup-offsite
+    profiles: [offsite]
+    restart: unless-stopped
+    environment:
+      BACKUP_REMOTE: ${BACKUP_REMOTE:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          rclone copy /backups "$$BACKUP_REMOTE" --include '*.dump' --include '*.tar.gz' && echo "offsite copy done"
+          sleep 3600
+        done
+    volumes:
+      - ./deploy/rclone.conf:/config/rclone/rclone.conf
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+
+volumes:
+  caddy_data:
+  caddy_config:

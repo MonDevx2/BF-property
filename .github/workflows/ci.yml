@@ -90,6 +90,26 @@ jobs:
       - name: Production Build
         run: npm run build
 
+  docker:
+    name: Docker (Start, Photos, Mail, Backup & Restore)
+    runs-on: ubuntu-latest
+    env:
+      COMPOSE_PROFILES: mailpit
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start it the way a real server does
+        run: |
+          scripts/server.sh init localhost
+          sed -i -e 's/^SMTP_HOST=.*/SMTP_HOST=mailpit/' -e 's/^SMTP_PORT=.*/SMTP_PORT=1025/' \
+            -e 's/^SMTP_USER=.*/SMTP_USER=ci/' -e 's/^SMTP_PASS=.*/SMTP_PASS=ci/' \
+            -e 's/^SMTP_FROM=.*/SMTP_FROM=noreply@localhost.test/' .env.production
+          scripts/server.sh up
+      - name: Use it
+        run: MAILPIT_URL=http://127.0.0.1:8025 scripts/smoke-test.sh https://localhost
+      - name: Logs
+        if: failure()
+        run: scripts/server.sh logs --tail 200
+
   package-api:
     name: Package API (Linux x64)
     needs: version
@@ -146,7 +166,7 @@ jobs:
   # Pull requests stop before this job: they only prove that the packages build.
   release:
     name: GitHub Release
-    needs: [version, backend, frontend, package-api, package-web]
+    needs: [version, backend, frontend, docker, package-api, package-web]
     if: github.event_name == 'push' && needs.version.outputs.skip != 'true'
     runs-on: ubuntu-latest
     permissions:

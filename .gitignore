@@ -11,6 +11,11 @@ coverage/
 .env.local
 .env.*.local
 !.env.example
+.env.production
+
+# Made on a real server
+backups/
+deploy/rclone.conf
 
 # Uploads (keep folder placeholder only)
 Backend/uploads/*

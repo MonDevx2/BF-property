@@ -3,10 +3,11 @@ import { headers } from 'next/headers';
 import './globals.css';
 import { fetchCurrentUser, fetchExchangeRates, fetchSystemStatus, getPreferences } from '@/lib/api-server';
 import { getDictionary } from '@/lib/i18n';
+import { getSiteUrl } from '@/lib/site-url';
 import { AppShell } from '@/components/AppShell';
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'),
+  metadataBase: new URL(getSiteUrl()),
   title: 'BF-property | Modern Real Estate Platform in Thailand',
   description: 'Search, list, and finance houses, townhouses, and condominiums across Thailand with SSR performance.',
 };

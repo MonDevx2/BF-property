@@ -126,6 +126,33 @@ pub async fn update_user_role(
     Ok(item)
 }
 
+/// Gives a registered account the admin role from the server's command line. A new server starts
+/// without demo accounts, so nobody could approve the first listing otherwise.
+pub async fn make_admin(pool: &PgPool, email: &str) -> AppResult<()> {
+    let email = email.trim().to_ascii_lowercase();
+    let mut tx = pool.begin().await?;
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+        .bind(&email)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| {
+            AppError::NotFound(format!("No account uses {email}. Register it on the web first"))
+        })?;
+    apply_role(&mut tx, id, role::ADMIN).await?;
+    tx.commit().await?;
+    audit_service::log_security_event(
+        pool,
+        None,
+        None,
+        "admin_role_from_command_line",
+        Some("user"),
+        Some(&id.to_string()),
+        json!({ "target_email": email }),
+    )
+    .await;
+    Ok(())
+}
+
 /// The badge and the agent role go together. Staff keep their role and only get the badge.
 pub async fn set_agent_verified(
     pool: &PgPool,

@@ -14,7 +14,7 @@ flowchart LR
   Browser["Web Browser"] --> Next["Next.js 16.5.3 SSR + BFF\n(Port 3000 · HttpOnly Cookies)"]
   Mobile["Flutter 3.50 Mobile\n(BF-property-Mobile)"] --> Api["Rust API · Axum 0.8 + SQLx 0.8\n(Port 8080 · /api/v1 · /docs)"]
   Next -->|"/api/proxy/* & SSR fetch"| Api
-  Next -->|"/uploads/* rewrite"| Api
+  Next -->|"/uploads/*"| Api
   Api --> Pg[("PostgreSQL 17\n(Port 5432)")]
   Api --> Uploads[("Local Storage\n./uploads")]
   Api --> Mail["SMTP / Mailpit\n(Port 1025 / 8025)"]
@@ -50,13 +50,13 @@ BF-property/
 │       ├── services/                   # auth, user, property, favorite, inquiry, exchange_rate_service
 │       └── utils/                      # jwt, password, slug, upload (magic bytes), mailer
 ├── Frontend/
-│   ├── next.config.ts                  # /uploads/:path* rewrite proxy → API
+│   ├── next.config.ts                  # security headers, redirects ของลิงก์เก่า
 │   ├── package.json / tsconfig.json / vitest.config.ts
 │   ├── public/
 │   │   ├── fonts/line-seed/            # LINE Seed Sans TH WOFF2 (5 weights) + LICENSE.txt (SIL OFL 1.1)
 │   │   └── images/                     # hero/, types/, provinces/ (เวกเตอร์ไร้ลิขสิทธิ์ 10 ไฟล์)
 │   └── src/
-│       ├── app/                        # 21 SSR pages + /api/{auth,preferences,proxy} BFF routes
+│       ├── app/                        # 21 SSR pages + /api/{auth,preferences,proxy} BFF routes + /uploads (รูปจาก API)
 │       ├── components/                 # AppShell, HeroSearch, SearchFilters, ListingWizard, LoanCalculator, LeafletMap ฯลฯ
 │       └── lib/                        # api-server, api-client, bff-helpers, currency, loan, provinces, i18n/{th,en,zh}
 ├── docs/                               # USER_MANUAL.md, TECHNICAL_DOCS.md, PDFs, screenshots/
@@ -122,6 +122,7 @@ docker compose down                    # หยุดระบบ
 | `SMTP_HOST` / `SMTP_PORT` | *(ว่าง)* / `1025` | SMTP server (เช่น `mailpit`) |
 | `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | *(ว่าง)* / *(ว่าง)* / `noreply@bf-property.local` | ค่าส่งอีเมลรีเซ็ตรหัสผ่าน |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8080` | API origin ฝั่ง client ของ Next.js |
+| `SITE_URL` | `http://localhost:3000` | ที่อยู่เว็บสาธารณะ ใช้ใน sitemap, robots, Open Graph และ QR โบรชัวร์ อ่านตอนรัน |
 | `API_INTERNAL_URL` | `http://localhost:8080/api/v1` | API URL ภายในสำหรับ SSR / BFF (`http://api:8080/api/v1` ใน Docker) |
 
 ---
