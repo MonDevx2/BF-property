@@ -164,8 +164,8 @@ fn optimize_and_thumb(raw: &[u8], orig_ext: &str) -> Option<(Vec<u8>, Vec<u8>, &
     Some((main_bytes, thumb_bytes, out_ext))
 }
 
-/// Shrinks a photo of a payment slip to a JPEG data URL. Nothing is stored: only the hotel keeps slips.
-pub async fn slip_data_url(bytes: Vec<u8>) -> AppResult<String> {
+/// Shrinks a photo to a JPEG for places that must not be public: it is not stored in the upload folder.
+pub async fn private_photo(bytes: Vec<u8>) -> AppResult<Vec<u8>> {
     if bytes.len() > MAX_IMAGE_BYTES {
         return Err(AppError::BadRequest(
             "Image size must not exceed 5 MB".to_string(),
@@ -180,6 +180,12 @@ pub async fn slip_data_url(bytes: Vec<u8>) -> AppResult<String> {
         .await
         .map_err(|e| AppError::Internal(format!("Image processing task failed: {e}")))?
         .ok_or_else(|| AppError::BadRequest("Invalid or unsupported image file".to_string()))?;
+    Ok(jpeg)
+}
+
+/// A photo of a payment slip as a JPEG data URL
+pub async fn slip_data_url(bytes: Vec<u8>) -> AppResult<String> {
+    let jpeg = private_photo(bytes).await?;
     Ok(format!("data:image/jpeg;base64,{}", STANDARD.encode(jpeg)))
 }
 

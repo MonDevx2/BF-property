@@ -749,3 +749,100 @@ export interface CalendarEventItem {
   note: string;
 }
 
+/** One contract, as the owner or the tenant sees it. Money is in whole baht. */
+export interface Rental {
+  id: string;
+  is_owner: boolean;
+  tenant_joined: boolean;
+  invite_until: string | null;
+  property_id: string | null;
+  property_slug: string | null;
+  room: string;
+  owner_name: string;
+  tenant_name: string;
+  tenant_phone: string;
+  rent: number;
+  deposit: number;
+  /** Satang for one unit, or null when there is no meter to read */
+  water_rate: number | null;
+  power_rate: number | null;
+  water_start: number;
+  power_start: number;
+  bill_day: number;
+  days_to_pay: number;
+  promptpay_id: string;
+  starts_on: string;
+  ends_on: string | null;
+  next_bill_on: string;
+  ended_on: string | null;
+  deposit_returned: number | null;
+  end_note: string | null;
+}
+
+export interface RentalBill {
+  id: string;
+  rental_id: string;
+  month: string;
+  rent: number;
+  water_from: number | null;
+  water_to: number | null;
+  water_rate: number | null;
+  water_amount: number;
+  power_from: number | null;
+  power_to: number | null;
+  power_rate: number | null;
+  power_amount: number;
+  extras: { label: string; amount: number }[];
+  total: number;
+  status: 'draft' | 'waiting' | 'checking' | 'rejected' | 'paid' | 'cancelled';
+  due_on: string;
+  issued_at: string | null;
+  has_slip: boolean;
+  slip_at: string | null;
+  note: string | null;
+  paid_at: string | null;
+  paid_how: 'slip' | 'cash' | 'transfer' | null;
+}
+
+export interface RentalItem extends Rental {
+  open_bill: RentalBill | null;
+  open_repairs: number;
+}
+
+export interface RentalList {
+  items: RentalItem[];
+  this_month: { billed: number; received: number; late: number };
+}
+
+export interface RentalRepair {
+  id: string;
+  by_owner: boolean;
+  title: string;
+  detail: string;
+  status: 'new' | 'planned' | 'done' | 'cancelled';
+  visit_on: string | null;
+  answer: string;
+  photos: string[];
+  created_at: string;
+}
+
+export interface RentalFile {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+}
+
+export interface RentalDetail {
+  rental: Rental;
+  bills: RentalBill[];
+  repairs: RentalRepair[];
+  files: RentalFile[];
+}
+
+export interface RentalBillDetail {
+  bill: RentalBill;
+  rental: Rental;
+  /** The text of the PromptPay QR code, while the bill can be paid */
+  qr_payload: string | null;
+}

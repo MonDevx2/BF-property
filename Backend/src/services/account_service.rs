@@ -25,7 +25,7 @@ pub fn is_deleted_address(email: &str) -> bool {
 }
 
 /// Whole rows that describe only this person
-const FORGET: [&str; 14] = [
+const FORGET: [&str; 16] = [
     "DELETE FROM refresh_tokens WHERE user_id = $1",
     "DELETE FROM password_reset_tokens WHERE user_id = $1",
     "DELETE FROM email_verification_tokens WHERE user_id = $1",
@@ -40,14 +40,28 @@ const FORGET: [&str; 14] = [
     "DELETE FROM agencies WHERE owner_id = $1",
     // The customers in an agent's CRM are other people, and nobody could reach this list again
     "DELETE FROM agent_leads WHERE owner_id = $1",
+    // A rental that no tenant shares, and the contracts of the others
+    "DELETE FROM rentals WHERE owner_id = $1 AND tenant_id IS NULL",
+    "DELETE FROM rental_files WHERE rental_id IN (SELECT id FROM rentals WHERE owner_id = $1)",
     "DELETE FROM subscriptions WHERE LOWER(email) = (SELECT LOWER(email) FROM users WHERE id = $1)",
 ];
 
 /// Rows that other people still see. $2 is the name and $3 the address that replace the person's own.
-const CLEAR: [&str; 8] = [
+const CLEAR: [&str; 13] = [
     // What was paid stays as a record, without the slip and its bank details
     "UPDATE boost_orders SET slip = NULL, status = CASE WHEN status = 'paid' THEN status ELSE 'cancelled' END
      WHERE owner_id = $1",
+    // The tenant keeps the bills they paid
+    "UPDATE rental_bills SET status = 'cancelled', slip = NULL, slip_hash = NULL
+     WHERE status NOT IN ('paid', 'cancelled') AND rental_id IN (SELECT id FROM rentals WHERE owner_id = $1)",
+    "UPDATE rentals SET ended_on = COALESCE(ended_on, CURRENT_DATE), promptpay_id = '', tenant_phone = ''
+     WHERE owner_id = $1",
+    // The owner keeps the contract they wrote and what was paid, without the pictures the tenant sent
+    "UPDATE rental_bills SET slip = NULL, slip_hash = NULL, status = CASE WHEN status = 'checking' THEN 'waiting' ELSE status END
+     WHERE rental_id IN (SELECT id FROM rentals WHERE tenant_id = $1)",
+    "DELETE FROM rental_repair_photos WHERE repair_id IN
+     (SELECT p.id FROM rental_repairs p JOIN rentals r ON r.id = p.rental_id WHERE r.tenant_id = $1 AND NOT p.by_owner)",
+    "UPDATE rentals SET tenant_id = NULL WHERE tenant_id = $1",
     "UPDATE contact_inquiries SET name = $2, email = $3, phone = '' WHERE sender_user_id = $1",
     "UPDATE inquiry_replies SET sender_name = $2 WHERE sender_user_id = $1",
     "UPDATE property_reports SET reporter_email = NULL WHERE reporter_user_id = $1",

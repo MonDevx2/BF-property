@@ -16,6 +16,7 @@ import {
   Globe,
   Heart,
   Home,
+  KeyRound,
   LogOut,
   Menu,
   MessageCircle,
@@ -690,6 +691,15 @@ export function AppShell({
                         <span>{dict.navMyProperties}</span>
                       </Link>
                       <Link
+                        href="/rentals"
+                        role="menuitem"
+                        onClick={() => setAccountOpen(false)}
+                        className={`${styles.accountMenuItem} ${isActive('/rentals') ? styles.accountMenuItemActive : ''}`}
+                      >
+                        <KeyRound size={16} />
+                        <span>{dict.navRentals}</span>
+                      </Link>
+                      <Link
                         href="/inquiries"
                         role="menuitem"
                         onClick={() => setAccountOpen(false)}
@@ -987,6 +997,14 @@ export function AppShell({
                     >
                       <Building2 size={16} />
                       <span className={styles.mobileTileLabel}>{dict.navMyProperties}</span>
+                    </Link>
+                    <Link
+                      href="/rentals"
+                      onClick={() => setMobileOpen(false)}
+                      className={`${styles.mobileTile} ${isActive('/rentals') ? styles.mobileTileActive : ''}`}
+                    >
+                      <KeyRound size={16} />
+                      <span className={styles.mobileTileLabel}>{dict.navRentals}</span>
                     </Link>
                     <Link
                       href="/favorites"

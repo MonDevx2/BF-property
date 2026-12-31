@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, BedDouble, Bell, Bookmark, CheckCheck, MessageSquare, TrendingDown } from 'lucide-react';
+import { BadgeCheck, BedDouble, Bell, Bookmark, CheckCheck, KeyRound, MessageSquare, TrendingDown } from 'lucide-react';
 import type { AppNotification, NotificationsResponse } from '@/lib/types';
 import type { Dictionary } from '@/lib/i18n/dictionaries/th';
 import { useApp } from './AppShell';
@@ -12,6 +12,7 @@ import { sanitizeInternalLink } from '@/lib/property-helpers';
 
 function kindIcon(kind: string) {
   if (kind.startsWith('hotel_')) return <BedDouble size={18} color="var(--accent)" />;
+  if (kind.startsWith('rental_')) return <KeyRound size={18} color="var(--accent)" />;
   switch (kind) {
     case 'price_drop':
       return <TrendingDown size={18} color="#dc2626" />;
@@ -116,7 +117,11 @@ export function NotificationsClient({ initial }: { initial: NotificationsRespons
                       if (!n.is_read) void markRead(n.id);
                     }}
                   >
-                    {n.kind.startsWith('hotel_') ? dict.hotelViewBooking : dict.exploreListings}
+                    {n.kind.startsWith('hotel_')
+                      ? dict.hotelViewBooking
+                      : n.kind.startsWith('rental_')
+                        ? dict.rentalOpen
+                        : dict.exploreListings}
                   </Link>
                 ) : null;
               })()}

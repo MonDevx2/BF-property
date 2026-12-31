@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { BarChart3, Eye, Heart, Home, MessageSquare, Pencil, Plus, Share2, Sparkles, Trash2 } from 'lucide-react';
+import { BarChart3, Eye, Heart, Home, KeyRound, MessageSquare, Pencil, Plus, Share2, Sparkles, Trash2 } from 'lucide-react';
 import type { ApiResponse, ContactInquiry, OwnerAnalytics, Property, SocialShareChannel } from '@/lib/types';
 import { useApp } from './AppShell';
 import { BoostPaymentModal } from './BoostPaymentModal';
@@ -275,6 +275,11 @@ export function MyPropertiesClient({
                     >
                       <Sparkles size={13} /> {prop.is_featured ? dict.boostedActive : dict.boostListing}
                     </button>
+                  ) : null}
+                  {prop.listing_intent === 'rent' ? (
+                    <Link href={`/rentals/new?property=${prop.id}`} className="btn btn-secondary btn-sm">
+                      <KeyRound size={13} /> {dict.rentalCare}
+                    </Link>
                   ) : null}
                   <Link href={`/listings/${prop.id}/edit`} className="btn btn-secondary btn-sm">
                     <Pencil size={13} /> {prop.review_status === 'rejected' ? dict.reviewFixAndResend : dict.editListing}

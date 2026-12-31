@@ -9,5 +9,6 @@ pub mod crm;
 pub mod hotel;
 pub mod inquiry;
 pub mod property;
+pub mod rental;
 pub mod report;
 pub mod user;

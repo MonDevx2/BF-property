@@ -90,7 +90,7 @@ export function BoostPaymentModal({ property, onClose }: { property: Property; o
                 />
               </label>
               <button type="submit" className="btn btn-accent btn-block" disabled={busy}>
-                {busy ? dict.loading : dict.hotelSlipSend}
+                {busy ? dict.loading : dict.slipSend}
               </button>
             </form>
           </>

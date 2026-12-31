@@ -12,6 +12,7 @@ pub mod hotels;
 pub mod inquiries;
 pub mod properties;
 pub mod reference;
+pub mod rentals;
 pub mod reports;
 pub mod roles;
 pub mod subscriptions;

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { clientIpHeaders } from '@/lib/client-ip';
 import {
+  isUploadPath,
   readBody,
   setAuthCookies,
   tryRefreshToken,
@@ -10,14 +11,6 @@ import {
 
 const MAX_UPLOAD_BODY = 26 * 1024 * 1024;
 const MAX_JSON_BODY = 2 * 1024 * 1024;
-
-function isUploadPath(segments: string[]): boolean {
-  return (
-    segments[0] === 'uploads' ||
-    (segments[0] === 'users' && segments[1] === 'me' && segments[2] === 'avatar') ||
-    (segments[0] === 'hotel-bookings' && segments[2] === 'slips')
-  );
-}
 
 async function forward(req: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   if (!verifyCsrfOrigin(req)) {
