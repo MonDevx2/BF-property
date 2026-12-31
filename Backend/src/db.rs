@@ -91,14 +91,15 @@ async fn insert_seed_property(
             property_size, family_size, bedrooms, bathrooms, floors, parking_spaces,
             year_built, detail, latitude, longitude, address, landmark, sub_district,
             district, province, zip_code, furniture, central_services, nearby_places,
-            first_image, outside_images, inside_images, contact_email, view_count
+            first_image, outside_images, inside_images, contact_email, view_count,
+            review_status, announced_at
         ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
             $8, $9, $10, $11, $12,
             $13, $14, $15, $16, $17, $18,
             $19, $20, $21, $22, $23, $24, $25,
             $26, $27, $28, $29, $30, $31,
-            $32, $33, $34, $35, $36
+            $32, $33, $34, $35, $36, 'approved', NOW()
         )
         ON CONFLICT (slug) DO NOTHING
         "#,
@@ -656,6 +657,7 @@ pub async fn seed_demo_data(pool: &PgPool, seed_assets_dir: &Path, upload_dir: &
             license_no = COALESCE(license_no, 'TH-RE-2026-0881'),
             bio = CASE WHEN bio = '' THEN 'ที่ปรึกษาด้านอสังหาริมทรัพย์มืออาชีพ ดูแลซื้อ-ขาย-เช่า โซนสุขุมวิท ทองหล่อ และเชียงใหม่มากว่า 8 ปี' ELSE bio END,
             is_verified_agent = TRUE,
+            role = CASE WHEN role = 'user' THEN 'agent' ELSE role END,
             response_rate = 99
         WHERE id = $1
         "#,

@@ -94,6 +94,7 @@ pub async fn create_lead(
     Json(req): Json<CreateLeadRequest>,
 ) -> AppResult<(StatusCode, Json<ApiResponse<AgentLeadDto>>)> {
     req.validate().map_err(AppError::from_validation_errors)?;
+    crate::models::role::require_professional(&user.role)?;
     let data = crm_service::create_lead(&state.pool, user.id, req).await?;
     Ok((StatusCode::CREATED, Json(ApiResponse::new(data))))
 }

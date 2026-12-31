@@ -119,7 +119,20 @@ pub fn build_router(state: AppState) -> Router {
             "/users/{id}/verify-agent",
             patch(handlers::admin::verify_agent),
         )
+        .route("/users/{id}/suspend", patch(handlers::admin::suspend_user))
+        .route(
+            "/role-applications",
+            get(handlers::roles::list_applications),
+        )
+        .route(
+            "/role-applications/{id}",
+            patch(handlers::roles::decide_application),
+        )
         .route("/properties", get(handlers::admin::list_properties))
+        .route(
+            "/properties/{id}/review",
+            patch(handlers::admin::review_property),
+        )
         .route(
             "/properties/{id}/verify",
             patch(handlers::admin::verify_property),
@@ -192,6 +205,8 @@ pub fn build_router(state: AppState) -> Router {
             post(handlers::crm::upsert_agent_review),
         )
         .route("/crm/leads", post(handlers::crm::create_lead))
+        .route("/role-applications", post(handlers::roles::apply))
+        .route("/agency/members", post(handlers::agency::invite_member))
         .route("/chat/rooms", post(handlers::chat::create_room))
         .route(
             "/chat/rooms/{id}/messages",
@@ -218,6 +233,31 @@ pub fn build_router(state: AppState) -> Router {
         .merge(upload_avatar_route)
         .merge(rate_limited_write_routes)
         .route("/crm/leads", get(handlers::crm::list_leads))
+        .route(
+            "/role-applications/mine",
+            get(handlers::roles::my_application),
+        )
+        .route(
+            "/agency",
+            get(handlers::agency::get_agency).put(handlers::agency::rename_agency),
+        )
+        .route(
+            "/agency/members/{user_id}",
+            delete(handlers::agency::remove_member),
+        )
+        .route(
+            "/agency/invitations",
+            get(handlers::agency::list_invitations),
+        )
+        .route(
+            "/agency/invitations/{agency_id}",
+            post(handlers::agency::answer_invitation),
+        )
+        .route("/agency/leads", get(handlers::agency::list_team_leads))
+        .route(
+            "/agency/leads/{id}/transfer",
+            post(handlers::agency::transfer_lead),
+        )
         .route(
             "/crm/leads/{id}",
             patch(handlers::crm::update_lead).delete(handlers::crm::delete_lead),

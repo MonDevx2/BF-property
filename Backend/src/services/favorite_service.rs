@@ -19,7 +19,7 @@ pub async fn list_favorites(
         SELECT COUNT(*)
         FROM favorites f
         JOIN properties p ON p.id = f.property_id
-        WHERE f.user_id = $1 AND (p.status != 4 OR p.owner_id = $1)
+        WHERE f.user_id = $1 AND (p.is_public OR p.owner_id = $1)
         "#,
     )
     .bind(user_id)
@@ -44,12 +44,12 @@ pub async fn list_favorites(
                p.address, p.landmark, p.sub_district, p.district, p.province, p.zip_code,
                p.furniture, p.central_services, p.nearby_places, p.first_image, p.outside_images,
                p.inside_images, p.contact_email, u.display_name AS owner_name, p.view_count,
-               p.share_count,
+               p.share_count, p.review_status, p.review_note,
                TRUE AS is_favorite, p.created_at, p.updated_at
         FROM favorites f
         JOIN properties p ON p.id = f.property_id
         JOIN users u ON u.id = p.owner_id
-        WHERE f.user_id = $1 AND (p.status != 4 OR p.owner_id = $1)
+        WHERE f.user_id = $1 AND (p.is_public OR p.owner_id = $1)
         ORDER BY {order}
         LIMIT $2 OFFSET $3
         "#
@@ -71,15 +71,15 @@ pub async fn list_favorites(
 }
 
 pub async fn add_favorite(pool: &PgPool, user_id: Uuid, property_id: Uuid) -> AppResult<()> {
-    let exists: Option<(i16, Uuid)> =
-        sqlx::query_as("SELECT status, owner_id FROM properties WHERE id = $1")
+    let exists: Option<(bool, Uuid)> =
+        sqlx::query_as("SELECT is_public, owner_id FROM properties WHERE id = $1")
             .bind(property_id)
             .fetch_optional(pool)
             .await?;
 
-    let (status, owner_id) =
+    let (is_public, owner_id) =
         exists.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
-    if status == 4 && owner_id != user_id {
+    if !is_public && owner_id != user_id {
         return Err(AppError::NotFound("Property not found".to_string()));
     }
 

@@ -306,7 +306,9 @@ pub async fn ws_handler(
     };
 
     // Confirm user still exists in PostgreSQL.
-    let exists: Result<Option<(Uuid,)>, _> = sqlx::query_as("SELECT id FROM users WHERE id = $1")
+    let exists: Result<Option<(Uuid,)>, _> = sqlx::query_as(
+        "SELECT id FROM users WHERE id = $1 AND (suspended_until IS NULL OR suspended_until <= NOW())",
+    )
         .bind(user_id)
         .fetch_optional(&state.pool)
         .await;

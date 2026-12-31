@@ -191,11 +191,19 @@ export function ListingWizard({ initialProperty }: { initialProperty?: Property 
             method: 'POST',
             body: JSON.stringify(payload),
           });
-      toast(isEdit ? dict.saveChanges : dict.publishListing, 'success');
+      toast(
+        res.data.review_status === 'pending'
+          ? dict.listingSubmitted
+          : isEdit
+            ? dict.saveChanges
+            : dict.publishListing,
+        'success'
+      );
       router.push(`/properties/${res.data.slug}`);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save listing');
+      const message = err instanceof Error ? err.message : 'Failed to save listing';
+      setError(/open listings/.test(message) ? dict.listingLimitReached : message);
     } finally {
       setSaving(false);
     }

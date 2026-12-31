@@ -51,6 +51,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-false}
       WEB_PROXY_SECRET: ${WEB_PROXY_SECRET:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      LISTING_REVIEW: ${LISTING_REVIEW:-true}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_FROM: ${SMTP_FROM:-noreply@bf-property.local}

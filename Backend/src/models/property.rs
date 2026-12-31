@@ -63,6 +63,8 @@ pub struct PropertyRow {
     pub owner_name: String,
     pub view_count: i64,
     pub share_count: i64,
+    pub review_status: String,
+    pub review_note: Option<String>,
     pub is_favorite: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -115,9 +117,19 @@ pub struct PropertyDto {
     pub owner_name: String,
     pub view_count: i64,
     pub share_count: i64,
+    /// pending, approved or rejected. Visitors only ever receive approved listings.
+    pub review_status: String,
+    /// What the reviewer asked the owner to fix
+    pub review_note: Option<String>,
     pub is_favorite: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+impl PropertyDto {
+    pub fn is_public(&self) -> bool {
+        self.status != 4 && self.review_status == "approved"
+    }
 }
 
 impl From<PropertyRow> for PropertyDto {
@@ -185,6 +197,8 @@ impl From<PropertyRow> for PropertyDto {
             owner_name: r.owner_name,
             view_count: r.view_count,
             share_count: r.share_count,
+            review_status: r.review_status,
+            review_note: r.review_note,
             is_favorite: r.is_favorite,
             created_at: r.created_at,
             updated_at: r.updated_at,

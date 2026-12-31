@@ -120,15 +120,15 @@ pub async fn open_or_create_room(
     property_id: Uuid,
     buyer_id: Uuid,
 ) -> AppResult<ChatRoomSummary> {
-    let prop: Option<(Uuid, i16)> =
-        sqlx::query_as("SELECT owner_id, status FROM properties WHERE id = $1")
+    let prop: Option<(Uuid, bool)> =
+        sqlx::query_as("SELECT owner_id, is_public FROM properties WHERE id = $1")
             .bind(property_id)
             .fetch_optional(pool)
             .await?;
 
-    let (seller_id, status) =
+    let (seller_id, is_public) =
         prop.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
-    if status == 4 {
+    if !is_public {
         return Err(AppError::NotFound("Property not found".to_string()));
     }
     if seller_id == buyer_id {
@@ -503,6 +503,8 @@ pub async fn send_rich_message(
 ) -> AppResult<ChatMessageDto> {
     let (msg_type, body, metadata, preview) = validate_rich_message(raw_type, raw_body, raw_meta)?;
 
+    // An open socket outlives the session that started it
+    crate::services::auth_service::ensure_not_suspended(pool, sender_id).await?;
     let (buyer_id, seller_id) = get_room_participants(pool, room_id, sender_id).await?;
     let counterpart_id = if sender_id == buyer_id {
         seller_id

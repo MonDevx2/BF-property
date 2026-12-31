@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, Landmark, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { BadgeCheck, Ban, Landmark, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import type {
   AdminOverview,
   AdminPropertyItem,
@@ -13,11 +13,15 @@ import type {
   ChatReportItem,
   PaginatedResponse,
   SystemStatus,
+  UserRole,
 } from '@/lib/types';
+import { roleLabel, USER_ROLES } from '@/lib/roles';
+import { ReviewQueue } from './ReviewQueue';
+import { RoleApplicationsAdmin } from './RoleApplicationsAdmin';
 import { useApp } from './AppShell';
 import { apiProxy } from '@/lib/api-client';
 
-type TabKey = 'overview' | 'properties' | 'reports' | 'chatReports' | 'users' | 'bankRates' | 'settings';
+type TabKey = 'overview' | 'review' | 'applications' | 'properties' | 'reports' | 'chatReports' | 'users' | 'bankRates' | 'settings';
 
 const EMPTY_BANK_FORM = {
   code: '',
@@ -42,8 +46,8 @@ export function AdminClient({
   initialOverview: AdminOverview;
   initialStatus: SystemStatus;
 }) {
-  const { user, dict, toast } = useApp();
-  const [tab, setTab] = useState<TabKey>('overview');
+  const { user, dict, toast, locale } = useApp();
+  const [tab, setTab] = useState<TabKey>(initialOverview.pending_reviews > 0 ? 'review' : 'overview');
   const [overview, setOverview] = useState(initialOverview);
   const [properties, setProperties] = useState<AdminPropertyItem[]>([]);
   const [reports, setReports] = useState<AdminReportItem[]>([]);
@@ -57,6 +61,12 @@ export function AdminClient({
   const [annActive, setAnnActive] = useState(initialStatus.announcement.active);
   const [annText, setAnnText] = useState(initialStatus.announcement.text ?? '');
   const [search, setSearch] = useState('');
+  const [suspending, setSuspending] = useState<AdminUserItem | null>(null);
+  const [suspendDays, setSuspendDays] = useState('7');
+  const [suspendReason, setSuspendReason] = useState('');
+  const [takingDown, setTakingDown] = useState<AdminPropertyItem | null>(null);
+  const [takeDownNote, setTakeDownNote] = useState('');
+  const isAdmin = user?.role === 'admin';
 
   const loadTab = async (t: TabKey) => {
     try {
@@ -89,7 +99,7 @@ export function AdminClient({
   };
 
   useEffect(() => {
-    if (tab !== 'settings') void loadTab(tab);
+    if (tab !== 'settings' && tab !== 'review' && tab !== 'applications') void loadTab(tab);
   }, [tab]);
 
   const toggleVerify = async (p: AdminPropertyItem) => {
@@ -154,17 +164,48 @@ export function AdminClient({
     }
   };
 
-  const toggleRole = async (u: AdminUserItem) => {
-    const nextRole = u.role === 'admin' ? 'user' : 'admin';
+  const changeRole = async (u: AdminUserItem, role: UserRole) => {
     try {
       const res = await apiProxy<ApiResponse<AdminUserItem>>(`admin/users/${u.id}/role`, {
         method: 'PATCH',
-        body: JSON.stringify({ role: nextRole }),
+        body: JSON.stringify({ role }),
       });
       setUsers((prev) => prev.map((row) => (row.id === u.id ? res.data : row)));
       toast(dict.saveChanges, 'success');
     } catch {
       toast(dict.contactError, 'error');
+    }
+  };
+
+  const suspend = async (u: AdminUserItem, days: number, reason: string) => {
+    try {
+      const res = await apiProxy<ApiResponse<AdminUserItem>>(`admin/users/${u.id}/suspend`, {
+        method: 'PATCH',
+        body: JSON.stringify({ days, reason: reason.trim() || null }),
+      });
+      setUsers((prev) => prev.map((row) => (row.id === u.id ? res.data : row)));
+      setSuspending(null);
+      setSuspendReason('');
+      toast(dict.actionDone, 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : dict.contactError, 'error');
+    }
+  };
+
+  const takeDown = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!takingDown) return;
+    try {
+      const res = await apiProxy<ApiResponse<AdminPropertyItem>>(`admin/properties/${takingDown.id}/review`, {
+        method: 'PATCH',
+        body: JSON.stringify({ approve: false, note: takeDownNote.trim() }),
+      });
+      setProperties((prev) => prev.map((row) => (row.id === res.data.id ? res.data : row)));
+      setTakingDown(null);
+      setTakeDownNote('');
+      toast(dict.actionDone, 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : dict.contactError, 'error');
     }
   };
 
@@ -302,12 +343,19 @@ export function AdminClient({
 
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: 'overview', label: dict.adminOverview },
+    { key: 'review', label: `${dict.adminReviewTab} (${overview.pending_reviews})` },
     { key: 'properties', label: dict.adminProperties },
     { key: 'reports', label: `${dict.adminReports} (${overview.open_reports})` },
     { key: 'chatReports', label: dict.adminChatReports },
     { key: 'users', label: dict.adminUsers },
-    { key: 'bankRates', label: dict.adminBankRates },
-    { key: 'settings', label: dict.adminSettings },
+    // Moderators review and suspend; roles and settings are for admins
+    ...(isAdmin
+      ? ([
+          { key: 'applications', label: `${dict.adminApplicationsTab} (${overview.pending_applications})` },
+          { key: 'bankRates', label: dict.adminBankRates },
+          { key: 'settings', label: dict.adminSettings },
+        ] as const)
+      : []),
   ];
 
   return (
@@ -333,6 +381,7 @@ export function AdminClient({
             { label: dict.intentSale, val: overview.sale_properties },
             { label: dict.intentRent, val: overview.rent_properties },
             { label: dict.verifiedBadge, val: overview.verified_properties },
+            { label: dict.adminReviewTab, val: overview.pending_reviews },
             { label: dict.adminReports, val: overview.open_reports },
             { label: dict.totalInquiries, val: overview.total_inquiries },
             { label: dict.pendingViewings, val: overview.pending_appointments },
@@ -343,6 +392,14 @@ export function AdminClient({
             </div>
           ))}
         </div>
+      ) : null}
+
+      {tab === 'review' ? (
+        <ReviewQueue onCountChange={(n) => setOverview((prev) => ({ ...prev, pending_reviews: n }))} />
+      ) : null}
+
+      {tab === 'applications' ? (
+        <RoleApplicationsAdmin onCountChange={(n) => setOverview((prev) => ({ ...prev, pending_applications: n }))} />
       ) : null}
 
       {tab === 'properties' ? (
@@ -369,6 +426,11 @@ export function AdminClient({
                   <td style={{ padding: '0.6rem' }}>
                     <Link href={`/properties/${p.slug}`} style={{ fontWeight: 600 }}>{p.name}</Link>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{p.owner_email}</div>
+                    {p.review_status !== 'approved' ? (
+                      <span className="badge" style={{ background: p.review_status === 'pending' ? '#d97706' : '#dc2626', color: '#fff' }}>
+                        {p.review_status === 'pending' ? dict.reviewPending : dict.reviewRejected}
+                      </span>
+                    ) : null}
                   </td>
                   <td style={{ padding: '0.6rem' }}>{p.listing_intent}</td>
                   <td style={{ padding: '0.6rem' }}>{p.province}</td>
@@ -378,15 +440,24 @@ export function AdminClient({
                     </button>
                   </td>
                   <td style={{ padding: '0.6rem' }}>
-                    <button type="button" className={`btn btn-sm ${p.is_featured ? 'btn-accent' : 'btn-secondary'}`} onClick={() => void toggleFeature(p)}>
+                    <button type="button" className={`btn btn-sm ${p.is_featured ? 'btn-accent' : 'btn-secondary'}`} disabled={!isAdmin} onClick={() => void toggleFeature(p)}>
                       <Sparkles size={14} /> {p.is_featured ? dict.featuredBadge : dict.toggleFeatured}
                     </button>
                   </td>
                   <td style={{ padding: '0.6rem' }}>{p.open_reports}</td>
                   <td style={{ padding: '0.6rem' }}>
-                    <button type="button" className="btn btn-danger btn-sm" onClick={() => void deleteProp(p.id)}>
-                      <Trash2 size={14} />
-                    </button>
+                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                      {p.review_status === 'approved' ? (
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setTakingDown(p)}>
+                          {dict.reviewTakeDown}
+                        </button>
+                      ) : null}
+                      {isAdmin ? (
+                        <button type="button" className="btn btn-danger btn-sm" aria-label={dict.deleteListing} onClick={() => void deleteProp(p.id)}>
+                          <Trash2 size={14} />
+                        </button>
+                      ) : null}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -445,12 +516,22 @@ export function AdminClient({
 
       {tab === 'users' ? (
         <div className="card" style={{ padding: '1rem', overflowX: 'auto' }}>
+          <form
+            style={{ display: 'flex', gap: '0.5rem', marginBottom: '0.75rem' }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void loadTab('users');
+            }}
+          >
+            <input className="input" style={{ maxWidth: 280 }} placeholder={dict.contactEmail} aria-label={dict.contactEmail} value={search} onChange={(e) => setSearch(e.target.value)} />
+            <button type="submit" className="btn btn-secondary btn-sm">{dict.searchButton}</button>
+          </form>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
             <thead>
               <tr style={{ textAlign: 'left', borderBottom: '1px solid var(--border)' }}>
                 <th style={{ padding: '0.6rem' }}>{dict.displayName}</th>
                 <th style={{ padding: '0.6rem' }}>{dict.contactEmail}</th>
-                <th style={{ padding: '0.6rem' }}>Role</th>
+                <th style={{ padding: '0.6rem' }}>{dict.roleLabel}</th>
                 <th style={{ padding: '0.6rem' }}>{dict.verifiedAgent}</th>
                 <th style={{ padding: '0.6rem' }}>{dict.totalListings}</th>
                 <th style={{ padding: '0.6rem' }} />
@@ -461,11 +542,28 @@ export function AdminClient({
                 <tr key={u.id} style={{ borderBottom: '1px solid var(--border)' }}>
                   <td style={{ padding: '0.6rem', fontWeight: 600 }}>{u.display_name}</td>
                   <td style={{ padding: '0.6rem' }}>{u.email}</td>
-                  <td style={{ padding: '0.6rem' }}><span className="badge badge-type">{u.role}</span></td>
+                  <td style={{ padding: '0.6rem' }}>
+                    {isAdmin && user?.id !== u.id ? (
+                      <select
+                        className="select"
+                        style={{ width: 'auto' }}
+                        aria-label={`${dict.roleLabel}: ${u.display_name}`}
+                        value={u.role}
+                        onChange={(e) => void changeRole(u, e.target.value as UserRole)}
+                      >
+                        {USER_ROLES.map((role) => (
+                          <option key={role} value={role}>{roleLabel(role, dict)}</option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="badge badge-type">{roleLabel(u.role, dict)}</span>
+                    )}
+                  </td>
                   <td style={{ padding: '0.6rem' }}>
                     <button
                       type="button"
                       className={`btn btn-sm ${u.is_verified_agent ? 'btn-primary' : 'btn-secondary'}`}
+                      disabled={!isAdmin}
                       onClick={() => void toggleVerifyAgent(u)}
                     >
                       <BadgeCheck size={14} /> {u.is_verified_agent ? dict.verifiedAgent : dict.verifyAgentBtn}
@@ -473,9 +571,18 @@ export function AdminClient({
                   </td>
                   <td style={{ padding: '0.6rem' }}>{u.listing_count}</td>
                   <td style={{ padding: '0.6rem' }}>
-                    {user?.id !== u.id ? (
-                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => void toggleRole(u)}>
-                        {u.role === 'admin' ? dict.demoteUser : dict.promoteAdmin}
+                    {u.suspended_until && new Date(u.suspended_until) > new Date() ? (
+                      <div>
+                        <div style={{ fontSize: '0.8rem', color: '#dc2626' }} title={u.suspension_reason ?? undefined}>
+                          {dict.suspendedUntil} {new Date(u.suspended_until).toLocaleDateString(locale === 'th' ? 'th-TH' : locale)}
+                        </div>
+                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void suspend(u, 0, '')}>
+                          {dict.suspendLift}
+                        </button>
+                      </div>
+                    ) : user?.id !== u.id && (isAdmin || (u.role !== 'admin' && u.role !== 'moderator')) ? (
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSuspending(u)}>
+                        <Ban size={14} /> {dict.suspendUser}
                       </button>
                     ) : null}
                   </td>
@@ -483,6 +590,47 @@ export function AdminClient({
               ))}
             </tbody>
           </table>
+        </div>
+      ) : null}
+
+      {suspending ? (
+        <div className="modal-backdrop">
+          <form
+            className="modal-card"
+            style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void suspend(suspending, Number(suspendDays), suspendReason);
+            }}
+          >
+            <h3 style={{ margin: 0 }}>{dict.suspendUser}: {suspending.display_name}</h3>
+            <p style={{ margin: 0, color: 'var(--text-muted)' }}>{dict.suspendHint}</p>
+            <label className="field">
+              <span className="field-label">{dict.suspendDays}</span>
+              <input className="input" type="number" required min={1} max={isAdmin ? 3650 : 30} value={suspendDays} onChange={(e) => setSuspendDays(e.target.value)} />
+            </label>
+            <label className="field">
+              <span className="field-label">{dict.suspendReason}</span>
+              <input className="input" required maxLength={500} value={suspendReason} onChange={(e) => setSuspendReason(e.target.value)} />
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSuspending(null)}>{dict.cancel}</button>
+              <button type="submit" className="btn btn-danger btn-sm">{dict.suspendUser}</button>
+            </div>
+          </form>
+        </div>
+      ) : null}
+
+      {takingDown ? (
+        <div className="modal-backdrop">
+          <form className="modal-card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }} onSubmit={takeDown}>
+            <h3 style={{ margin: 0 }}>{dict.reviewTakeDown}: {takingDown.name}</h3>
+            <textarea className="textarea" rows={3} required maxLength={1000} aria-label={dict.reviewNoteLabel} placeholder={dict.reviewRejectPlaceholder} value={takeDownNote} onChange={(e) => setTakeDownNote(e.target.value)} />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setTakingDown(null)}>{dict.cancel}</button>
+              <button type="submit" className="btn btn-danger btn-sm">{dict.reviewTakeDown}</button>
+            </div>
+          </form>
         </div>
       ) : null}
 

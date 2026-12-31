@@ -1,5 +1,6 @@
 use crate::dto::crm::{CreateAgentReviewRequest, CreateLeadRequest, UpdateLeadRequest};
 use crate::error::{AppError, AppResult};
+use crate::models::agency::TeamLead;
 use crate::models::market::{
     AgentLeadDto, AgentReviewDto, AgentReviewsResponse, CalendarEventDto,
 };
@@ -363,6 +364,44 @@ pub async fn list_leads(
     };
 
     Ok(rows.into_iter().map(AgentLeadDto::from).collect())
+}
+
+/// Every customer of the active agents in an agency, and of its owner.
+pub async fn list_team_leads(pool: &PgPool, agency_id: Uuid) -> AppResult<Vec<TeamLead>> {
+    #[derive(FromRow)]
+    struct TeamLeadRow {
+        owner_name: String,
+        #[sqlx(flatten)]
+        lead: LeadRow,
+    }
+    let rows: Vec<TeamLeadRow> = sqlx::query_as(
+        r#"
+        SELECT u.display_name AS owner_name,
+               l.id, l.owner_id, l.property_id, p.name AS property_name, p.slug AS property_slug,
+               l.contact_user_id, l.chat_room_id, l.contact_name, l.contact_phone, l.contact_email,
+               l.stage, l.budget, l.notes, l.next_follow_up, l.created_at, l.updated_at
+        FROM agent_leads l
+        JOIN users u ON u.id = l.owner_id
+        LEFT JOIN properties p ON p.id = l.property_id
+        WHERE l.owner_id IN (
+            SELECT owner_id FROM agencies WHERE id = $1
+            UNION
+            SELECT user_id FROM agency_members WHERE agency_id = $1 AND status = 'active'
+        )
+        ORDER BY l.updated_at DESC
+        LIMIT 500
+        "#,
+    )
+    .bind(agency_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| TeamLead {
+            owner_name: r.owner_name,
+            lead: r.lead.into(),
+        })
+        .collect())
 }
 
 pub async fn create_lead(

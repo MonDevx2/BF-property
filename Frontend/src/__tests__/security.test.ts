@@ -69,6 +69,8 @@ describe('Security helpers', () => {
     expect(validateProxyPath(['agents'])).toContain('/api/v1/agents');
     expect(validateProxyPath(['crm', 'leads'])).toContain('/api/v1/crm/leads');
     expect(validateProxyPath(['crm', 'calendar.ics'])).toContain('/api/v1/crm/calendar.ics');
+    expect(validateProxyPath(['agency', 'leads'])).toContain('/api/v1/agency/leads');
+    expect(validateProxyPath(['role-applications'])).toContain('/api/v1/role-applications');
     expect(validateProxyPath(['crm', '..'])).toBeNull();
     expect(validateProxyPath(['..', 'health'])).toBeNull();
     expect(validateProxyPath(['properties', '..'])).toBeNull();

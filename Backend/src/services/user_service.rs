@@ -75,7 +75,10 @@ pub async fn update_profile(
         r#"
         UPDATE users
         SET display_name = $1, phone = $2, gender = $3, birthday = $4,
-            bio = $5, agency_name = $6, license_no = $7
+            bio = $5, agency_name = $6,
+            -- An admin checked this number, so it stays while the account is a verified agent
+            license_no = CASE WHEN is_verified_agent AND COALESCE(license_no, '') <> ''
+                              THEN license_no ELSE $7 END
         WHERE id = $8
         RETURNING id, email, password_hash, display_name, photo_url, phone, gender, birthday,
                   role, token_version, email_verified_at, bio, agency_name, license_no,

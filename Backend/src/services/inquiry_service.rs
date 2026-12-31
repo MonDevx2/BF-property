@@ -15,16 +15,16 @@ pub async fn create_inquiry(
     sender_user_id: Option<Uuid>,
     req: CreateInquiryRequest,
 ) -> AppResult<ContactInquiry> {
-    let prop: Option<(Uuid, String, String, String, i16)> = sqlx::query_as(
-        "SELECT owner_id, slug, name, contact_email, status FROM properties WHERE id = $1",
+    let prop: Option<(Uuid, String, String, String, bool)> = sqlx::query_as(
+        "SELECT owner_id, slug, name, contact_email, is_public FROM properties WHERE id = $1",
     )
     .bind(property_id)
     .fetch_optional(pool)
     .await?;
 
-    let (owner_id, prop_slug, prop_name, owner_email, status) =
+    let (owner_id, prop_slug, prop_name, owner_email, is_public) =
         prop.ok_or_else(|| AppError::NotFound("Property not found".to_string()))?;
-    if status == 4 {
+    if !is_public {
         return Err(AppError::NotFound("Property not found".to_string()));
     }
 

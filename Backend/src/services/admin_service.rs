@@ -5,10 +5,11 @@ use crate::dto::admin::{
 use crate::dto::common::{AnnouncementDto, PaginatedResponse, SystemStatusResponse};
 use crate::dto::report::UpdateReportStatusRequest;
 use crate::error::{AppError, AppResult};
+use crate::models::role;
 use crate::models::report::{AdminReportItem, PropertyReport};
 use crate::services::audit_service::{self, SecurityAuditLog};
 use crate::services::property_service::escape_like_pattern;
-use crate::services::{notification_service, property_service};
+use crate::services::{notification_service, property_service, review_service};
 use serde_json::json;
 use sqlx::{PgPool, Postgres, QueryBuilder};
 use std::path::Path;
@@ -50,6 +51,16 @@ pub async fn get_overview(pool: &PgPool) -> AppResult<AdminOverviewResponse> {
     .fetch_one(pool)
     .await?;
 
+    let pending_reviews: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM properties WHERE review_status = 'pending' AND status <> 4",
+    )
+    .fetch_one(pool)
+    .await?;
+    let pending_applications: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM role_applications WHERE status = 'pending'")
+            .fetch_one(pool)
+            .await?;
+
     Ok(AdminOverviewResponse {
         total_users,
         verified_users,
@@ -60,6 +71,8 @@ pub async fn get_overview(pool: &PgPool) -> AppResult<AdminOverviewResponse> {
         open_reports,
         total_inquiries,
         pending_appointments,
+        pending_reviews,
+        pending_applications,
     })
 }
 
@@ -90,7 +103,8 @@ pub async fn list_users(
     let mut qb = QueryBuilder::<Postgres>::new(
         r#"
         SELECT u.id, u.email, u.display_name, u.phone, u.role, u.is_verified_agent,
-               u.email_verified_at, u.last_sign_in_at, u.created_at,
+               u.email_verified_at, u.last_sign_in_at, u.created_at, u.suspended_until,
+               u.suspension_reason, u.license_no,
                COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = u.id), 0) AS listing_count
         FROM users u
         WHERE 1=1
@@ -118,108 +132,13 @@ pub async fn list_users(
     Ok(PaginatedResponse::new(items, page, limit, total))
 }
 
-pub async fn update_user_role(
-    pool: &PgPool,
-    admin_id: Uuid,
-    admin_email: &str,
-    target_user_id: Uuid,
-    role: &str,
-) -> AppResult<AdminUserItem> {
-    let normalized = role.trim().to_ascii_lowercase();
-    if normalized != "user" && normalized != "admin" {
-        return Err(AppError::Validation(
-            "role must be 'user' or 'admin'".to_string(),
-            None,
-        ));
+fn review_filter(query: &AdminListQuery) -> Option<&'static str> {
+    match query.status.as_deref().map(str::trim) {
+        Some("pending") => Some("pending"),
+        Some("approved") => Some("approved"),
+        Some("rejected") => Some("rejected"),
+        _ => None,
     }
-    if admin_id == target_user_id && normalized != "admin" {
-        return Err(AppError::BadRequest(
-            "You cannot remove your own admin role".to_string(),
-        ));
-    }
-
-    let mut tx = pool.begin().await?;
-    let item: AdminUserItem = if normalized != "admin" {
-        let updated = sqlx::query_as(
-            r#"
-            UPDATE users SET role = $1, token_version = token_version + 1 WHERE id = $2
-            RETURNING id, email, display_name, phone, role, is_verified_agent, email_verified_at, last_sign_in_at, created_at,
-                      COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = users.id), 0) AS listing_count
-            "#,
-        )
-        .bind(&normalized)
-        .bind(target_user_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(|| AppError::NotFound("User not found".to_string()))?;
-
-        sqlx::query("UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL")
-            .bind(target_user_id)
-            .execute(&mut *tx)
-            .await?;
-        updated
-    } else {
-        sqlx::query_as(
-            r#"
-            UPDATE users SET role = $1 WHERE id = $2
-            RETURNING id, email, display_name, phone, role, is_verified_agent, email_verified_at, last_sign_in_at, created_at,
-                      COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = users.id), 0) AS listing_count
-            "#,
-        )
-        .bind(&normalized)
-        .bind(target_user_id)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or_else(|| AppError::NotFound("User not found".to_string()))?
-    };
-    tx.commit().await?;
-
-    audit_service::log_security_event(
-        pool,
-        Some(admin_id),
-        Some(admin_email),
-        "admin_user_role_updated",
-        Some("user"),
-        Some(&target_user_id.to_string()),
-        json!({ "new_role": normalized, "target_email": item.email }),
-    )
-    .await;
-
-    Ok(item)
-}
-
-pub async fn set_agent_verified(
-    pool: &PgPool,
-    admin_id: Uuid,
-    admin_email: &str,
-    target_user_id: Uuid,
-    is_verified_agent: bool,
-) -> AppResult<AdminUserItem> {
-    let item: AdminUserItem = sqlx::query_as(
-        r#"
-        UPDATE users SET is_verified_agent = $1 WHERE id = $2
-        RETURNING id, email, display_name, phone, role, is_verified_agent, email_verified_at, last_sign_in_at, created_at,
-                  COALESCE((SELECT COUNT(*) FROM properties p WHERE p.owner_id = users.id), 0) AS listing_count
-        "#,
-    )
-    .bind(is_verified_agent)
-    .bind(target_user_id)
-    .fetch_optional(pool)
-    .await?
-    .ok_or_else(|| AppError::NotFound("User not found".to_string()))?;
-
-    audit_service::log_security_event(
-        pool,
-        Some(admin_id),
-        Some(admin_email),
-        "admin_agent_verified_toggled",
-        Some("user"),
-        Some(&target_user_id.to_string()),
-        json!({ "is_verified_agent": is_verified_agent }),
-    )
-    .await;
-
-    Ok(item)
 }
 
 pub async fn list_properties(
@@ -248,6 +167,11 @@ pub async fn list_properties(
         count_qb.push_bind(p);
         count_qb.push(" ESCAPE '\\')");
     }
+    if let Some(st) = review_filter(&query) {
+        // A private listing is not up for review until its owner makes it public
+        count_qb.push(" AND p.status <> 4 AND p.review_status = ");
+        count_qb.push_bind(st);
+    }
     if let Some(v) = query.verified {
         count_qb.push(" AND p.is_verified = ");
         count_qb.push_bind(v);
@@ -258,6 +182,9 @@ pub async fn list_properties(
         r#"
         SELECT p.id, p.slug, p.name, p.property_type, p.listing_intent, p.status,
                p.price, p.province, p.is_verified, p.is_featured, p.view_count,
+               p.review_status, p.review_note, p.submitted_at,
+               (u.suspended_until IS NOT NULL AND u.suspended_until > NOW()) AS owner_suspended,
+               (u.email_verified_at IS NOT NULL) AS owner_email_verified, u.role AS owner_role,
                u.display_name AS owner_name, u.email AS owner_email,
                COALESCE((SELECT COUNT(*) FROM property_reports r WHERE r.property_id = p.id AND r.status = 'open'), 0) AS open_reports,
                p.created_at
@@ -281,11 +208,21 @@ pub async fn list_properties(
         qb.push_bind(p);
         qb.push(" ESCAPE '\\')");
     }
+    if let Some(st) = review_filter(&query) {
+        // A private listing is not up for review until its owner makes it public
+        qb.push(" AND p.status <> 4 AND p.review_status = ");
+        qb.push_bind(st);
+    }
     if let Some(v) = query.verified {
         qb.push(" AND p.is_verified = ");
         qb.push_bind(v);
     }
-    qb.push(" ORDER BY p.created_at DESC LIMIT ");
+    // The queue is first come, first served
+    qb.push(if review_filter(&query) == Some("pending") {
+        " ORDER BY p.submitted_at ASC LIMIT "
+    } else {
+        " ORDER BY p.created_at DESC LIMIT "
+    });
     qb.push_bind(limit as i64);
     qb.push(" OFFSET ");
     qb.push_bind(offset);
@@ -294,13 +231,40 @@ pub async fn list_properties(
     Ok(PaginatedResponse::new(items, page, limit, total))
 }
 
+pub async fn fetch_property_item(pool: &PgPool, id: Uuid) -> AppResult<AdminPropertyItem> {
+    let item: AdminPropertyItem = sqlx::query_as(
+        r#"
+        SELECT p.id, p.slug, p.name, p.property_type, p.listing_intent, p.status,
+               p.price, p.province, p.is_verified, p.is_featured, p.view_count,
+               p.review_status, p.review_note, p.submitted_at,
+               (u.suspended_until IS NOT NULL AND u.suspended_until > NOW()) AS owner_suspended,
+               (u.email_verified_at IS NOT NULL) AS owner_email_verified, u.role AS owner_role,
+               u.display_name AS owner_name, u.email AS owner_email,
+               COALESCE((SELECT COUNT(*) FROM property_reports r WHERE r.property_id = p.id AND r.status = 'open'), 0) AS open_reports,
+               p.created_at
+        FROM properties p
+        JOIN users u ON u.id = p.owner_id
+        WHERE p.id = $1
+        "#,
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await?;
+
+    Ok(item)
+}
+
 pub async fn set_property_verified(
     pool: &PgPool,
     admin_id: Uuid,
     admin_email: &str,
+    actor_role: &str,
     property_id: Uuid,
     is_verified: bool,
 ) -> AppResult<AdminPropertyItem> {
+    if is_verified {
+        review_service::ensure_not_own_listing(pool, property_id, admin_id, actor_role).await?;
+    }
     let updated: Option<(Uuid, Uuid, String, String)> = sqlx::query_as(
         "UPDATE properties SET is_verified = $1 WHERE id = $2 RETURNING id, owner_id, name, slug",
     )
@@ -335,23 +299,7 @@ pub async fn set_property_verified(
     )
     .await;
 
-    let item: AdminPropertyItem = sqlx::query_as(
-        r#"
-        SELECT p.id, p.slug, p.name, p.property_type, p.listing_intent, p.status,
-               p.price, p.province, p.is_verified, p.is_featured, p.view_count,
-               u.display_name AS owner_name, u.email AS owner_email,
-               COALESCE((SELECT COUNT(*) FROM property_reports r WHERE r.property_id = p.id AND r.status = 'open'), 0) AS open_reports,
-               p.created_at
-        FROM properties p
-        JOIN users u ON u.id = p.owner_id
-        WHERE p.id = $1
-        "#,
-    )
-    .bind(id)
-    .fetch_one(pool)
-    .await?;
-
-    Ok(item)
+    fetch_property_item(pool, id).await
 }
 
 pub async fn set_property_featured(
@@ -389,23 +337,7 @@ pub async fn set_property_featured(
     )
     .await;
 
-    let item: AdminPropertyItem = sqlx::query_as(
-        r#"
-        SELECT p.id, p.slug, p.name, p.property_type, p.listing_intent, p.status,
-               p.price, p.province, p.is_verified, p.is_featured, p.view_count,
-               u.display_name AS owner_name, u.email AS owner_email,
-               COALESCE((SELECT COUNT(*) FROM property_reports r WHERE r.property_id = p.id AND r.status = 'open'), 0) AS open_reports,
-               p.created_at
-        FROM properties p
-        JOIN users u ON u.id = p.owner_id
-        WHERE p.id = $1
-        "#,
-    )
-    .bind(id)
-    .fetch_one(pool)
-    .await?;
-
-    Ok(item)
+    fetch_property_item(pool, id).await
 }
 
 pub async fn force_delete_property(
@@ -456,6 +388,7 @@ pub async fn update_report_status(
     pool: &PgPool,
     admin_id: Uuid,
     admin_email: &str,
+    actor_role: &str,
     report_id: Uuid,
     req: UpdateReportStatusRequest,
 ) -> AppResult<PropertyReport> {
@@ -467,6 +400,19 @@ pub async fn update_report_status(
         return Err(AppError::Validation(
             "status must be open, reviewed, resolved, or dismissed".to_string(),
             None,
+        ));
+    }
+
+    let own_listing: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM property_reports r JOIN properties p ON p.id = r.property_id WHERE r.id = $1 AND p.owner_id = $2)",
+    )
+    .bind(report_id)
+    .bind(admin_id)
+    .fetch_one(pool)
+    .await?;
+    if own_listing && actor_role != role::ADMIN {
+        return Err(AppError::Forbidden(
+            "Someone else has to handle a report about your own listing".to_string(),
         ));
     }
 

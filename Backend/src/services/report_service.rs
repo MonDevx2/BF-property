@@ -11,15 +11,15 @@ pub async fn create_report(
     reporter_email_fallback: Option<&str>,
     req: CreatePropertyReportRequest,
 ) -> AppResult<PropertyReport> {
-    let prop: Option<(i16,)> = sqlx::query_as("SELECT status FROM properties WHERE id = $1")
+    let prop: Option<(bool,)> = sqlx::query_as("SELECT is_public FROM properties WHERE id = $1")
         .bind(property_id)
         .fetch_optional(pool)
         .await?;
-    let Some((status,)) = prop else {
+    let Some((is_public,)) = prop else {
         return Err(AppError::NotFound("Property not found".to_string()));
     };
     // Avoid disclosing existence of private/hidden listings.
-    if status == 4 {
+    if !is_public {
         return Err(AppError::NotFound("Property not found".to_string()));
     }
 

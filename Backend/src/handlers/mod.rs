@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod agency;
 pub mod agents;
 pub mod alerts;
 pub mod auth;
@@ -10,6 +11,7 @@ pub mod inquiries;
 pub mod properties;
 pub mod reference;
 pub mod reports;
+pub mod roles;
 pub mod subscriptions;
 pub mod uploads;
 pub mod users;

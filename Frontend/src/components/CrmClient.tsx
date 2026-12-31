@@ -6,6 +6,7 @@ import { Calendar, Download, Kanban, Plus, Trash2, UserPlus } from 'lucide-react
 import type { AgentLead, ApiResponse, CalendarEventItem, LeadStage, Property } from '@/lib/types';
 import { apiProxy } from '@/lib/api-client';
 import { formatPrice } from '@/lib/currency';
+import { isProfessional } from '@/lib/roles';
 import { useApp } from './AppShell';
 
 const STAGES: LeadStage[] = ['new', 'contacted', 'viewing', 'negotiating', 'closed', 'lost'];
@@ -28,7 +29,8 @@ export function CrmClient({
   initialCalendar: CalendarEventItem[];
   myProperties: Property[];
 }) {
-  const { dict, currency, locale, exchangeRates, toast } = useApp();
+  const { user, dict, currency, locale, exchangeRates, toast } = useApp();
+  const canAdd = isProfessional(user);
   const [tab, setTab] = useState<'pipeline' | 'calendar'>('pipeline');
   const [leads, setLeads] = useState<AgentLead[]>(initialLeads);
   const [events] = useState<CalendarEventItem[]>(initialCalendar);
@@ -171,11 +173,20 @@ export function CrmClient({
           >
             <Download size={14} /> {dict.crmExportIcs}
           </a>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setAddOpen((v) => !v)}>
-            <Plus size={14} /> {dict.crmAddLead}
-          </button>
+          {canAdd ? (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => setAddOpen((v) => !v)}>
+              <Plus size={14} /> {dict.crmAddLead}
+            </button>
+          ) : null}
         </div>
       </div>
+
+      {!canAdd ? (
+        <div className="card" style={{ padding: '1rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <span>{dict.crmAgentsOnly}</span>
+          <Link href="/profile" className="btn btn-primary btn-sm">{dict.applyTitle}</Link>
+        </div>
+      ) : null}
 
       {addOpen ? (
         <form
