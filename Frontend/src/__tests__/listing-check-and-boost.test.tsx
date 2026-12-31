@@ -85,7 +85,7 @@ describe('Paid boosts', () => {
     expect(await screen.findByRole('img', { name: /0812345678/ })).toBeTruthy();
     const slip = new File(['x'], 'slip.jpg', { type: 'image/jpeg' });
     fireEvent.change(screen.getByLabelText(th.hotelSlipImage), { target: { files: [slip] } });
-    fireEvent.submit(screen.getByRole('button', { name: th.hotelSlipSend }).closest('form')!);
+    fireEvent.submit(screen.getByRole('button', { name: th.slipSend }).closest('form')!);
     expect(await screen.findByText(th.boostChecking)).toBeTruthy();
     expect((calls.find((c) => c.key.endsWith('/slip'))?.body as FormData).get('slip')).toBeInstanceOf(File);
   });

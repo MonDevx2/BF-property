@@ -49,6 +49,10 @@ BF-property เป็นเว็บประกาศอสังหาริ�
 - CRM ติดตามลูกค้า (new → contacted → viewing → negotiating → closed/lost) พร้อมปฏิทินนัดดูทรัพย์ และ Export ไฟล์ `.ics`
 - โปรไฟล์นายหน้าที่ผ่านการยืนยัน พร้อมเลขใบอนุญาตและสถิติการตอบกลับ
 
+**ดูแลห้องเช่า**
+- เก็บสัญญา ออกบิลค่าเช่า ค่าน้ำ และค่าไฟทุกเดือน ผู้เช่าจ่ายด้วย QR พร้อมเพย์เข้าเจ้าของห้องโดยตรงแล้วแนบสลิป
+- ผู้เช่าแจ้งซ่อมพร้อมรูป เจ้าของนัดวันซ่อมและตอบกลับได้ มีเตือนก่อนครบกำหนดจ่ายและก่อนหมดสัญญา
+
 **แชทเรียลไทม์**
 - แชทผ่าน WebSocket ผูกกับประกาศแต่ละรายการ แสดงสถานะออนไลน์ กำลังพิมพ์ และอ่านแล้ว
 - ส่งรูปหรือแปลนห้อง แชร์ตำแหน่ง และส่งการ์ดนัดดูทรัพย์ให้อีกฝ่ายกดยืนยันได้
@@ -216,6 +220,7 @@ Base path: `/api/v1` ดูสเปกแบบโต้ตอบได้ท�
 | อัปโหลด | `POST /uploads/images?category=outside\|inside\|avatars\|chat` |
 | รายการโปรด แจ้งเตือน และสอบถาม | `/favorites`, `/saved-searches`, `/notifications`, `/properties/{id}/inquiries`, `/inquiries/{id}/replies` |
 | โรงแรม | `GET /hotels`, `GET /hotels/search`, `GET/POST /hotel-bookings`, `GET /hotel-bookings/{id}`, `GET /hotel-bookings/{id}/{promptpay-qr,cancellation-quote}`, `POST /hotel-bookings/{id}/{slips,cancel}` |
+| ห้องเช่า | `GET/POST /rentals`, `GET/PUT/DELETE /rentals/{id}`, `POST /rentals/{id}/{end,invite,files,bills,repairs}`, `DELETE /rentals/{id}/tenant`, `POST /rentals/invitations/{look,accept}`, `GET/PUT/DELETE /rental-bills/{id}`, `GET/POST /rental-bills/{id}/slip`, `POST /rental-bills/{id}/{decide,paid}`, `PATCH /rental-repairs/{id}` |
 | ผู้ดูแลระบบ | `/admin/overview`, `/admin/users`, `/admin/properties`, `/admin/bank-rates`, `/admin/reports`, `/admin/chat-reports`, `/admin/audit-logs`, `/admin/role-applications`, `PATCH /admin/properties/{id}/review`, `PATCH /admin/users/{id}/suspend` |
 | ข้อมูลอ้างอิง | `GET /reference/{exchange-rates,provinces,options,bank-rates,transit-stations,price-estimate}`, `GET /health`, `GET /health/ready` |
 

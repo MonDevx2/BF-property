@@ -15,6 +15,9 @@ import type {
   OwnerAnalytics,
   PaginatedResponse,
   Property,
+  RentalBillDetail,
+  RentalDetail,
+  RentalList,
   SavedSearch,
   SearchFiltersState,
   SystemStatus,
@@ -331,5 +334,20 @@ export async function fetchHotelBooking(id: string): Promise<HotelBooking | null
   const res = await serverFetch<ApiResponse<HotelBooking>>(`/hotel-bookings/${encodeURIComponent(id)}`, {
     auth: true,
   });
+  return res?.data ?? null;
+}
+
+export async function fetchRentals(): Promise<RentalList> {
+  const res = await serverFetch<ApiResponse<RentalList>>('/rentals', { auth: true });
+  return res?.data ?? { items: [], this_month: { billed: 0, received: 0, late: 0 } };
+}
+
+export async function fetchRental(id: string): Promise<RentalDetail | null> {
+  const res = await serverFetch<ApiResponse<RentalDetail>>(`/rentals/${encodeURIComponent(id)}`, { auth: true });
+  return res?.data ?? null;
+}
+
+export async function fetchRentalBill(id: string): Promise<RentalBillDetail | null> {
+  const res = await serverFetch<ApiResponse<RentalBillDetail>>(`/rental-bills/${encodeURIComponent(id)}`, { auth: true });
   return res?.data ?? null;
 }
